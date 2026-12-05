@@ -8,7 +8,7 @@ per repo by a small `.claude/workflow.md` file.
 | `/workflow:setup` | Writes this repo's `.claude/workflow.md` from what the repo already says about itself |
 | `/workflow:implement <description or #issue>` | Links an issue, creates a worktree branch, plans with you, implements after approval |
 | `/workflow:commit` | Verified checkpoint commit and push on the current feature branch |
-| `/workflow:finish` | Lessons sweep, verify, review, sync with base, PR, merge after confirmation, cleanup after confirmation |
+| `/workflow:finish` | Lessons sweep, verify, review, sync with base, PR, merge after confirmation, automatic cleanup once merged |
 | `/workflow:release` | Changelog, PR from the base branch into the release branch, merge, close shipped issues, tag |
 | `/workflow:doc-audit` | Compares docs to code and walks you through each conflict |
 | `/workflow:log-meeting <fathom link>` | Turns a Fathom recording into a meeting note with personal details removed, then files the issues you approve |

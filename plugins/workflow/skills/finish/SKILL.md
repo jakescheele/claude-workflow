@@ -1,13 +1,13 @@
 ---
 name: finish
-description: Finish a feature branch from its worktree. Syncs with base_branch, runs every verify command and the configured review, updates docs and records lessons, commits, pushes, opens a PR into base_branch, merges only after you confirm, updates issue labels, and asks before cleaning up the worktree and branches. Settings come from .claude/workflow.md.
+description: Finish a feature branch from its worktree. Syncs with base_branch, runs every verify command and the configured review, updates docs and records lessons, commits, pushes, opens a PR into base_branch, merges only after you confirm, updates issue labels, then cleans up the worktree and branches on its own once the PR is merged (it asks only while the PR is still open). Settings come from .claude/workflow.md.
 ---
 
 # /workflow:finish
 
 Takes the current feature branch from "work done" to "merged into `base_branch`". Phases: setup, sync and verify, commit, push and PR, merge, cleanup. Stop and report on any failure; never guess past an error.
 
-**Hard rules (every phase):** never commit to a branch in `protected_branches` or to `base_branch`; never use `--no-verify`, `--force`, `--force-with-lease`, rebase, or `gh pr merge --admin`/`--auto`; never merge without an explicit yes; never switch the main checkout to a feature branch; never delete anything without asking first.
+**Hard rules (every phase):** never commit to a branch in `protected_branches` or to `base_branch`; never use `--no-verify`, `--force`, `--force-with-lease`, rebase, or `gh pr merge --admin`/`--auto`; never merge without an explicit yes; never switch the main checkout to a feature branch; never delete anything without asking first, except the post-merge cleanup in Phase 5, which runs without asking and skips anything that could lose work.
 
 ## Phase 0: Setup and guards
 
@@ -103,7 +103,7 @@ Takes the current feature branch from "work done" to "merged into `base_branch`"
    - Large: state the count plainly ("This PR changes 2,885 lines"), put `git diff --stat origin/<base_branch>...HEAD` in the option preview, and offer "Review it first (Recommended)" / "Merge anyway". "Review it first" means do not merge.
 3. **Merge** on a yes:
    ```bash
-   gh pr merge <n> --repo "$REPO" --<merge_method>     # no --delete-branch; Phase 5 handles branches after asking
+   gh pr merge <n> --repo "$REPO" --<merge_method>     # no --delete-branch; Phase 5 checks the branch SHAs before deleting
    gh pr view <n> --repo "$REPO" --json state,mergeCommit,headRefOid
    ```
    `gh pr merge` can print `fatal: '<base_branch>' is already used by worktree ...` after the remote merge already succeeded. Whatever the exit code, trust `state`: `MERGED` means continue; anything else means show the error and ask. If it failed on required checks or reviews, report that and stop; never use `--admin`.
@@ -118,23 +118,24 @@ Takes the current feature branch from "work done" to "merged into `base_branch`"
 5. **After-merge steps.** Run `## Finish steps` bullets marked `(after merge)` whose condition matches, asking first for anything outward-facing (deploys, migrations).
 6. **Declined:** say the PR is open for manual review, that issue labels change only after it merges (re-running `/workflow:finish` then picks them up), and go to Phase 5.
 
-## Phase 5: Cleanup (ask first)
+## Phase 5: Cleanup (automatic after a merge)
+
+After a merge, clean up without asking: the PR is in `base_branch`, so the worktree, branches and plan file have done their job. The safety checks below decide what gets removed; anything that fails one is kept and listed in the report, never asked about. Ask only when the PR is still open.
 
 1. **Main checkout.** `cd "$REPO_ROOT"`. If it is not on `base_branch`, do not switch it; tell the user and skip the pull. Otherwise, after a merge, first check for local copies the pull would silently overwrite: for each file the merge adds (`git diff --name-only --diff-filter=A HEAD origin/<base_branch>` after a fetch) that already exists in the main checkout as an untracked or ignored file, compare it with the merged version; if they differ, show the diff and ask before pulling. Then `git pull --ff-only origin <base_branch>`; if that refuses (local edits or divergence), show why and ask. Never touch unrelated uncommitted work there.
-2. **Safety checks before offering removal.**
-   - Uncommitted or unpushed work in the worktree: `git -C <worktree> status --porcelain` and `git -C <worktree> log --oneline @{u}..`. Anything listed means removal would lose it; say so.
+2. **Safety checks.**
+   - Uncommitted or unpushed work in the worktree: `git -C <worktree> status --porcelain` and `git -C <worktree> log --oneline @{u}..`. Anything listed means removal would lose it.
    - Processes running from the worktree (a dev server breaks when its folder disappears):
      ```bash
      for p in $(lsof -tiTCP -sTCP:LISTEN 2>/dev/null); do lsof -a -p $p -d cwd -Fn 2>/dev/null | grep -F "<worktree path>"; done
      ```
-3. **Ask once** with AskUserQuestion, listing exactly what would be removed and the results of step 2.
-   - **Merged:** "Clean up: worktree `<path>`, local branch, remote branch, plan file?" Options: "Yes, remove all four (Recommended)" / "Keep everything".
-   - **Not merged:** "The PR is still open. Remove anything?" Options: "Keep everything (Recommended)" / "Remove only the worktree". Never offer to delete the remote branch (that closes the PR) or the local branch.
-4. **On yes** (only what was approved):
-   - Worktree: `git worktree remove <path>` (no `--force`). If git refuses because of local files, show them and ask before using `--force`.
-   - Local branch (merged only, never a protected branch): delete with `git branch -D "$BRANCH"` only if `git rev-parse "$BRANCH"` equals `headRefOid`; `-d` fails after squash merges. If the SHA differs, keep it and say it holds unshipped commits.
-   - Remote branch (merged only): if `git ls-remote --heads origin "$BRANCH"` prints `headRefOid`, run `git push origin --delete "$BRANCH"`; a different SHA means keep it and say so. Then `git fetch --prune origin` and confirm `ls-remote` prints nothing; if it still does, say so.
+   - The worktree is never the main checkout, and the branch is never `base_branch` or in `protected_branches`.
+3. **Merged: remove without asking.** Remove each item below whose checks pass; keep the rest and say why in the report.
+   - Worktree: only if step 2 found no uncommitted or unpushed work and no running process. `git worktree remove <path>` (no `--force`). If git still refuses because of local files, keep the worktree and list the files; never fall back to `--force` on your own.
+   - Local branch (never a protected branch): delete with `git branch -D "$BRANCH"` only if `git rev-parse "$BRANCH"` equals `headRefOid`; `-d` fails after squash merges. If the SHA differs, keep it and say it holds unshipped commits. Skip it if the worktree was kept (git refuses to delete a checked-out branch).
+   - Remote branch: if `git ls-remote --heads origin "$BRANCH"` prints `headRefOid`, run `git push origin --delete "$BRANCH"`; a different SHA means keep it and say so. Then `git fetch --prune origin` and confirm `ls-remote` prints nothing; if it still does, say so.
    - Plan file: `rm -f <plan file>` so a later `/workflow:implement` does not think the feature is active.
+4. **Not merged: ask once** with AskUserQuestion, listing exactly what would be removed and the results of step 2: "The PR is still open. Remove anything?" Options: "Keep everything (Recommended)" / "Remove only the worktree". Never offer to delete the remote branch (that closes the PR) or the local branch. On "Remove only the worktree", run `git worktree remove <path>` (no `--force`); if git refuses because of local files, show them and ask before using `--force`.
 5. **Main checkout deps.** If the merge changed manifests or lockfiles and `install` is not `none`, run `install` in `$REPO_ROOT`.
 6. **After-cleanup steps.** List `## Finish steps` bullets marked `(after cleanup)` and run them after asking.
 7. **Report** what actually happened: PR URL and state, issues labeled, what was removed and what was kept, anything the user must do (restart `<dev_server>`, apply migrations, review flagged business docs). Never report a deletion that did not happen.
