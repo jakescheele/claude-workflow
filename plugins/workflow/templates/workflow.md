@@ -30,6 +30,34 @@ ui_check:
   paths: []                   # trailing / = folder, * and ** = globs, else exact path. [] = any change
   remote: skip                # in remote (web/cloud) sessions: skip | run
 
+# Optional hand check of a changed screen in the running app (/workflow:app-check): start the project's
+# own command (an e2e runner in hold mode, a dev server), drive the iOS Simulator, an Android emulator or
+# a browser, save screenshots, stop what it started. Off while platforms is []. Notes in "## App check".
+app_check:
+  platforms: []               # in check order, any of: ios, android, web. [] = off
+  remote: skip                # in remote sessions: skip | web (check web only, with Playwright if installed)
+  shots: ""                   # screenshot folder, relative to the worktree; <run> = start time. "" = .claude/app-check/<run>
+  max_shots: 6                # saved screenshots per platform
+  ios:                        # android takes the same keys (device is then the adb serial)
+    paths: []                 # changes that make this platform apply. trailing / = folder, globs ok. [] = any change
+    start: ""                 # started in the background from the worktree root, e.g. npm run e2e:hold
+    ready: ""                 # output text that means the app is ready to drive, e.g. "[e2e] HOLDING"
+    info: ""                  # prefix of an output line of key=value pairs; each becomes a <key> placeholder
+    failed: []                # output text meaning the start failed
+    skip: []                  # output text meaning skipped, not failed (missing tool, queue timed out). Checked first
+    stop: ""                  # ends the run, e.g. "touch <stop>". "" = stop the background task
+    device: "<udid>"          # the simulator the checks drive
+    url: ""                   # deep link base, e.g. exp://127.0.0.1:<metro_port>/--/
+    log: ""                   # app or bundler log to read for errors, e.g. <artifacts>/metro.log
+    prereqs: []               # commands that must succeed first, else skipped. Never installs anything
+  web:
+    paths: []
+    dir: "."                  # folder the dev server runs in
+    start: ""                 # dev server command with <port>, e.g. npx next dev -p <port>
+    ports: "3100-3199"        # free port picked from this range; never 3000 or a dev_server port
+    backend: shared           # shared: read-only, never submit forms | local: owned by the run
+    prereqs: []
+
 review: code-review           # project agent in .claude/agents to review the diff before commit,
                               # "builtin" for the /code-review skill, or "none"
 review_required_lines: 300    # diffs this large always get a review, even if review is "none"
@@ -90,6 +118,13 @@ How to read ui_check.command's output (only read when ui_check.command is set): 
 mean "skipped" rather than "failed", where failure artifacts are, what it must never touch.
 - "No free lane" or a missing simulator: skipped, not failed
 - Failure screenshots: .maestro/artifacts/
+
+## App check
+Project notes /workflow:app-check reads (only when app_check.platforms is set): sign-in users, how to
+reach screens, data queries, known quirks, and checks to run after a stop.
+- Signed in as qa_alex by default; E2E_USER=qa_sam before the start command picks another seed user
+- Data: docker exec <db_container> psql -U postgres -d postgres -c "select ..." (reset on every run)
+- After stop: the worktree has no .env.development.local; the simulator <udid> is shut down
 
 ## Agents
 Project agents (in .claude/agents) to use while implementing, and when.

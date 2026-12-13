@@ -1,13 +1,13 @@
 # Caller mode (shared skill reference)
 
 How another skill (a *caller*, for example a repo's own `/autopilot`) runs the phases of
-`/workflow:implement` and `/workflow:finish` without dialogs, so a session can work with
+`/workflow:implement`, `/workflow:finish` and `/workflow:app-check` without dialogs, so a session can work with
 nobody watching and stop only where the caller decides.
 
 > Plain reference file, not an invocable skill.
 
-**Off unless a caller asks for it.** A normal `/workflow:implement` or `/workflow:finish` run
-never enters caller mode. It applies only when a skill's own text says it follows one of these
+**Off unless a caller asks for it.** A normal `/workflow:implement`, `/workflow:finish` or
+`/workflow:app-check` run never enters caller mode. It applies only when a skill's own text says it follows one of these
 skills "in caller mode" (or passes `--caller <name>` in the arguments). The caller's name is
 used in the result lines below.
 
@@ -104,6 +104,19 @@ without breaking them. Each skill tags its steps with the same names in its text
 | `finish.labels` | Issue labels after the merge |
 | `finish.after-merge` | `## Finish steps` marked `(after merge)` |
 | `finish.cleanup` | Worktree, branches, plan file, `cleanup_paths` |
+
+**`/workflow:app-check`** (only when `app_check.platforms` is set; overrides and its own result
+block are in that skill's "Caller mode" section)
+
+| Name | Step |
+| --- | --- |
+| `app.settings` | Load settings |
+| `app.decide` | Platforms, checklist, screenshot folder |
+| `app.start` | Prerequisites and start, per platform |
+| `app.panel` | Simulator panel or browser (skipped in caller mode unless asked) |
+| `app.check` | Drive the app, save screenshots |
+| `app.stop` | End the run and confirm the cleanup, per platform |
+| `app.report` | Report and result block |
 
 A caller may insert its own work between two named steps (for example "after `finish.merge`,
 before `finish.cleanup`, update the review page"): the skill runs inside the caller's session,

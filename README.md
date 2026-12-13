@@ -9,6 +9,7 @@ per repo by a small `.claude/workflow.md` file.
 | `/workflow:gh-issues` | Lists open issues grouped by priority, leaving out claimed and merged ones |
 | `/workflow:discuss <#issue or description>` | Talks an issue through without touching the repo, then posts a decision record on it that `/workflow:implement` follows |
 | `/workflow:implement <description or #issue>` | Links an issue, creates a worktree branch, plans with you (following the issue's decision record, if any, with optional layout mockups), implements after approval, runs verify and an optional UI check |
+| `/workflow:app-check [what] [ios\|android\|web]` | Starts the app the way the repo says (iOS Simulator, Android emulator or a browser), checks a changed screen by hand, saves screenshots, stops everything it started |
 | `/workflow:commit` | Verified checkpoint commit and push on the current feature branch |
 | `/workflow:finish [--approved]` | Lessons sweep, verify, review, sync with base, PR, merge after confirmation (or after an approval you already gave, with `--approved`), automatic cleanup once merged |
 | `/workflow:release` | Changelog, PR from the base branch into the release branch, merge, close shipped issues, tag |
@@ -32,7 +33,7 @@ Or let a repo recommend it: `/workflow:setup` offers to add the plugin to the re
 ## Per-repo settings
 
 Each repo has `.claude/workflow.md`: YAML settings (base and release branches, branch naming,
-verify commands, an optional UI check, review, merge style, issue and priority labels, mockups)
+verify commands, an optional UI check and app check, review, merge style, issue and priority labels, mockups)
 plus free-form sections (extra plan sections, implement and finish hooks, release steps, docs to
 keep in sync, where lessons go, discussion topics, remote session setup, meeting notes folder). New features stay off until a repo's workflow.md turns them on. See
 [`plugins/workflow/templates/workflow.md`](plugins/workflow/templates/workflow.md) for every
@@ -40,7 +41,7 @@ key and its default.
 
 ## Building on the skills
 Another skill (for example a repo's own `/autopilot` that takes an issue from plan to merge
-unattended) can run `/workflow:implement` and `/workflow:finish` **in caller mode**: no dialogs,
+unattended) can run `/workflow:implement`, `/workflow:finish` and `/workflow:app-check` **in caller mode**: no dialogs,
 each stop returned as `blocked: <reason>`, and stable step names (`plan.approval`,
 `build.ui-check`, `finish.merge`, ...) to reference. See
 [`plugins/workflow/skills/_shared/caller-mode.md`](plugins/workflow/skills/_shared/caller-mode.md).
@@ -57,7 +58,9 @@ Both skills also work in remote sessions (Claude Code on the web, phone or cloud
 - Merging, tagging, closing issues and deleting worktrees or branches each need your confirmation
   (`/workflow:finish --approved` carries an approval you gave earlier in the session, and only when
   the branch hasn't changed and every check is clean).
-- Dev servers are never started by Claude; the command is printed for you.
+- Your dev servers are never started or stopped by Claude; the command is printed for you. The one
+  exception is `/workflow:app-check`, which starts its own run on a port outside your dev ports
+  (never 8081 or 3000) and stops only what it started.
 
 ## Changing the plugin
 Claude Code runs an installed copy from `~/.claude/plugins/cache/`, not a git checkout.
