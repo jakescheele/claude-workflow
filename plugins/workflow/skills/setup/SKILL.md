@@ -45,7 +45,19 @@ Then collect, without changing anything:
   `mockups.md` used them. Either way, look for a theme token file (a `ThemeContext`, a
   `theme.ts`, a CSS file with color custom properties, a Tailwind config) to suggest for
   `mockups.tokens`, and whether the app is phone, tablet or desktop for `mockups.frame`.
-- **Old per-repo skills:** existing `.claude/skills/{implement,finish,commit,release,doc-audit,log-meeting,gh-issues,discuss}`
+- **UI check:** a smoke or end-to-end script in `package.json` (`e2e`, `e2e:smoke`, `test:e2e`,
+  Playwright or Maestro config) and an old implement skill that ran it only for certain paths.
+  That gives `ui_check.command` and `ui_check.paths`; leave `command` empty when nothing like it
+  exists. Rules for reading its output (what counts as skipped, where artifacts go) go into
+  `## UI check`.
+- **Caller skills:** an old `autopilot` (or similar) skill that runs implement and finish
+  unattended: it hints at `checkpoint_commits: auto`, `cleanup_paths` for its state folder, and
+  `## Implement steps` hooks (a tracker sync after the claim). Mention that such a skill can be
+  rewritten on top of the plugin's caller mode (`skills/_shared/caller-mode.md`).
+- **Remote sessions:** an old `web-session-adaptations.md` or similar. Project specifics
+  (Docker, image registries, which services run there) go into `## Remote sessions`; the
+  generic parts are already in the plugin.
+- **Old per-repo skills:** existing `.claude/skills/{implement,finish,commit,release,doc-audit,log-meeting,gh-issues,discuss,autopilot}`
   and `.claude/skills/_shared/`. Read them for project-specific steps (extra plan sections,
   release steps such as version bumps, builds or deploy checks, docs to sync, lessons files,
   meeting folders, labels a triage filter hides, topics a discussion must cover such as
@@ -67,9 +79,11 @@ Show the full draft. Then list, in one short block:
 - project-specific steps you carried over from old skills
 
 If the repo uses issues, also ask (AskUserQuestion, one question each, skip what step 2
-already settled): whether to turn on mockups for `/workflow:discuss` (with the token file you
-found), and which extra topics every discussion should cover (offer the ones step 2 found,
-for example database or deploy impact, as a multi-select). Both default to off and empty.
+already settled): whether to turn on mockups for `/workflow:discuss` and the plan phase of
+`/workflow:implement` (with the token file you found), and which extra topics every discussion
+should cover (offer the ones step 2 found, for example database or deploy impact, as a
+multi-select). Both default to off and empty. If step 2 found a UI check script, ask whether to
+set `ui_check` (show the command and paths); it defaults to off.
 
 Ask (AskUserQuestion): "Write this to .claude/workflow.md?" with options to write it, or to
 change something first. Loop until approved. Never write without a yes.

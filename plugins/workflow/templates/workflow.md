@@ -23,6 +23,13 @@ verify:
   - npx tsc --noEmit
   - npm test --if-present
 
+# Optional slower check /workflow:implement runs after verify passes, at each checkpoint and fix round,
+# only when the branch changes one of `paths` (e.g. an end-to-end smoke test). Off while command is "".
+ui_check:
+  command: ""                 # e.g. npm run e2e:smoke. May start with VAR=value pairs.
+  paths: []                   # trailing / = folder, * and ** = globs, else exact path. [] = any change
+  remote: skip                # in remote (web/cloud) sessions: skip | run
+
 review: code-review           # project agent in .claude/agents to review the diff before commit,
                               # "builtin" for the /code-review skill, or "none"
 review_required_lines: 300    # diffs this large always get a review, even if review is "none"
@@ -42,14 +49,18 @@ issues:
   priority_labels: [priority:critical, priority:high, priority:medium, priority:low]   # /workflow:gh-issues groups by these, most urgent first. [] for one flat list
   triage_hide: []             # extra labels /workflow:gh-issues leaves out (claim_label and in_dev_label always are)
 
-# Mockups in /workflow:discuss: private Artifact pages with 2-3 layout options, drawn in the app's theme.
+# Mockups: private Artifact pages with 2-3 layout options, drawn in the app's theme. /workflow:discuss
+# draws them for layout decisions; /workflow:implement draws them in the plan for layout changes and
+# asks you to pick one in the plan approval.
 mockups:
-  enabled: false              # true turns them on
+  enabled: false              # true turns them on in both skills
   tokens: ""                  # file with the theme tokens the page copies (CSS variables, a theme object), e.g. src/styles/theme.css
   frame: phone                # phone (390 x 844) | tablet (820 x 1180) | desktop (1440 x 900)
 
 commit_trailer: true          # add the Co-Authored-By: Claude trailer to commits (not PRs). false if a deploy host rejects unknown co-authors (Vercel Hobby).
 checkpoint_commits: ask       # during /workflow:implement: ask | auto (commit and push after each passing verify, e.g. for branch previews) | never
+cleanup_paths: []             # extra git-ignored paths under .claude/ that /workflow:finish removes after a merge,
+                              # with <branch> and <worktree name> filled in, e.g. [".claude/autopilot/<worktree name>"]
 
 version_file: package.json    # where the release version lives ("none" if unversioned)
 tag:
@@ -68,6 +79,17 @@ Extra sections /workflow:implement adds to every plan, after "Files to Modify".
 
 ## Implementation rules
 Project-specific rules to follow while implementing (beyond CLAUDE.md).
+
+## Implement steps
+Extra steps for /workflow:implement. Markers: (after claim), (after approval), (after checkpoint).
+Best effort: a failure warns and the run goes on, unless the bullet says (gate).
+- Mirror the issue into the team tracker (after claim)
+
+## UI check
+How to read ui_check.command's output (only read when ui_check.command is set): which messages
+mean "skipped" rather than "failed", where failure artifacts are, what it must never touch.
+- "No free lane" or a missing simulator: skipped, not failed
+- Failure screenshots: .maestro/artifacts/
 
 ## Agents
 Project agents (in .claude/agents) to use while implementing, and when.
@@ -112,6 +134,11 @@ Hand over: an extra skill to offer after posting the decision record, besides /w
 Anything else mockup pages should match (only read when mockups.enabled is true).
 - Font: Inter 400/500/600/700. Icons: lucide, 24px, 2px stroke
 - Tokens: darkVars is the default theme, lightVars the alternate
+
+## Remote sessions
+Project setup for web, phone and cloud sessions (CLAUDE_CODE_REMOTE set), read by implement and finish.
+- Start Docker first: pgrep -x dockerd || (dockerd > /tmp/dockerd.log 2>&1 &)
+- No simulator here: leave the UI check to a local session
 
 ## Meetings
 Settings for /workflow:log-meeting.
