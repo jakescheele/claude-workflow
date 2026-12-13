@@ -15,6 +15,18 @@
 //   node state.mjs show                                print the state JSON
 //   node state.mjs sync-pr                             copy the state and summary.md into the PR's state comment
 //   node state.mjs pull-pr <number>                    write the state and summary.md from that PR's state comment
+//   node state.mjs consent                             record the plan approval's auto-merge consent (now)
+//   node state.mjs consent revoke "why"                withdraw it (the run then waits for your review)
+//   node state.mjs gate <name> <passed|failed|pending> ["why"]   record a gate the run checks itself
+//   node state.mjs gates [--lines N] [--write] [--as-is]         evaluate the auto-merge gates (see below)
+//
+// Auto-merge (autopilot.auto_merge in workflow.md, off by default): a run merges on its own
+// only when every gate in GATES passes. Gates read from the state (approval, ui, app, mockup)
+// are derived here; the others (verify, review, base, ci, left_for_user, unchanged) are
+// recorded by the run with `gate`, and size comes from `--lines`. `gates` stores the result
+// in state.autoMerge and prints a markdown block (a header and a gates table); `--write`
+// also puts that block at the top of summary.md, replacing an earlier one. `--as-is`
+// rewrites the block from the stored gates without evaluating them again.
 //
 // Writes are atomic (temp file + rename), so a reader never sees half a file.
 //
@@ -100,7 +112,167 @@ function findStateComment(slug, pr) {
 
 const RESULT = { passed: 'passed', failed: 'FAILED', skipped: 'skipped', pending: 'not run', 'n/a': 'n/a' }
 
-function stateCommentBody(state, summary) {
+// ---------------------------------------------------------------- auto-merge gates
+
+// In order. `derived` gates are computed from the state; the rest are recorded with `gate`.
+const GATES = [
+  { key: 'approval', label: 'Your approval', derived: true },
+  { key: 'verify', label: 'Verify' },
+  { key: 'ui', label: 'UI check', derived: true },
+  { key: 'app', label: 'App check', derived: true },
+  { key: 'mockup', label: 'Mockup check', derived: true },
+  { key: 'review', label: 'Code review' },
+  { key: 'base', label: 'Base branch' },
+  { key: 'ci', label: 'CI' },
+  { key: 'left_for_user', label: 'Nothing left for you' },
+  { key: 'size', label: 'Size' },
+  { key: 'unchanged', label: 'Unchanged' },
+]
+const GATE_RESULTS = ['passed', 'failed', 'pending']
+const PLATFORM_NAME = { ios: 'iOS', android: 'Android', web: 'Web' }
+
+function autoMergeSettings(loc) {
+  const am = typeof loc.autopilot.auto_merge === 'object' && loc.autopilot.auto_merge ? loc.autopilot.auto_merge : {}
+  const reviewLines = Number.isFinite(loc.settings.review_required_lines) ? loc.settings.review_required_lines : 300
+  return {
+    enabled: am.enabled === true,
+    allowSkipped: am.allow_skipped_platforms === true,
+    maxLines: Number.isFinite(am.max_lines) && am.max_lines > 0 ? am.max_lines : reviewLines,
+    base: typeof loc.settings.base_branch === 'string' ? loc.settings.base_branch : 'the base branch',
+  }
+}
+
+function deriveGate(key, state, cfg) {
+  const am = state.autoMerge ?? {}
+  switch (key) {
+    case 'approval': {
+      if (state.autoApprove) return ['failed', 'started with --no-approval, which never auto-merges']
+      if (am.consent?.at) return ['passed', `you approved the plan on ${am.consent.day ?? am.consent.at.slice(0, 10)} with auto-merge on`]
+      if (am.revoked) return ['failed', am.revoked]
+      return ['failed', 'the plan approval in this run did not include auto-merge']
+    }
+    case 'ui': {
+      const s = state.smoke
+      if (s === 'passed') return ['passed', 'passed']
+      if (s === 'n/a' || s === 'off') return ['passed', 'n/a (no UI check for this change)']
+      if (s === 'pending' || s === undefined) return ['pending', 'not run yet']
+      return ['failed', String(s)]
+    }
+    case 'app': {
+      const p = state.platforms ?? {}
+      const notHere = new Set(Array.isArray(state.checkedOn?.notHere) ? state.checkedOn.notHere : [])
+      const parts = []
+      let result = 'passed'
+      for (const name of ['ios', 'android', 'web']) {
+        const v = p[name] ?? 'n/a'
+        const label = PLATFORM_NAME[name]
+        if (v === 'passed') parts.push(`${label} passed`)
+        else if (v === 'n/a') {
+          if (notHere.has(name)) parts.push(`${label} n/a (another machine checks it)`)
+        } else if (v === 'skipped') {
+          parts.push(`${label} skipped${cfg.allowSkipped ? ' (allowed by allow_skipped_platforms)' : ''}`)
+          if (!cfg.allowSkipped) result = 'failed'
+        } else if (v === 'failed') {
+          parts.push(`${label} failed`)
+          result = 'failed'
+        } else {
+          parts.push(`${label} not run yet`)
+          if (result === 'passed') result = 'pending'
+        }
+      }
+      if (!parts.length) parts.push('n/a (no app paths changed)')
+      const why = parts.join(', ') + (result === 'failed' && parts.some(s => s.endsWith('skipped')) && !cfg.allowSkipped ? ' (skipped blocks unless allow_skipped_platforms)' : '')
+      return [result, why]
+    }
+    case 'mockup': {
+      const m = state.mockup_check ?? 'n/a'
+      if (m === 'passed') return ['passed', `the build matches mockup ${state.mockups?.chosen ?? ''}`.trim()]
+      if (m === 'n/a') return ['passed', 'n/a (no mockup chosen)']
+      if (m === 'pending') return ['pending', 'not run yet']
+      return ['failed', String(m)]
+    }
+  }
+  return ['pending', 'not checked yet']
+}
+
+function evaluateGates(loc, state, lines) {
+  const cfg = autoMergeSettings(loc)
+  const am = (state.autoMerge = state.autoMerge ?? {})
+  am.recorded = am.recorded ?? {}
+  if (lines !== undefined) {
+    const n = Number(lines)
+    if (!Number.isFinite(n) || n < 0) fail(`--lines needs a number, got "${lines}"`)
+    am.recorded.size = n < cfg.maxLines ? { result: 'passed', why: `${n} lines (under ${cfg.maxLines})` } : { result: 'failed', why: `${n} lines (max_lines is ${cfg.maxLines})` }
+  }
+  if (!cfg.enabled) {
+    am.result = 'off'
+    am.gates = []
+    am.failed = []
+    am.evaluatedAt = new Date().toISOString()
+    return
+  }
+  am.gates = GATES.map(g => {
+    const [result, why] = g.derived ? deriveGate(g.key, state, cfg) : [am.recorded[g.key]?.result ?? 'pending', am.recorded[g.key]?.why ?? 'not checked yet']
+    return { gate: g.key, label: g.label, result, why }
+  })
+  am.failed = am.gates.filter(g => g.result === 'failed').map(g => g.label)
+  const pending = am.gates.filter(g => g.result === 'pending')
+  am.result = am.failed.length ? 'review' : pending.length ? 'pending' : 'auto-merge'
+  am.evaluatedAt = new Date().toISOString()
+  try {
+    am.sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  } catch {
+    am.sha = null
+  }
+}
+
+const cell = s => String(s ?? '').replace(/\|/g, '/').replace(/\n/g, ' ')
+
+/** The header line (without "## ") and the sentence under it. */
+function gatesHeader(state, base) {
+  const am = state.autoMerge ?? {}
+  const pr = state.pr?.number ? `PR #${state.pr.number}` : 'the PR'
+  if (am.result === 'off' || !am.gates?.length) return null
+  if (state.stage === 'done') {
+    if (am.mergedBy === 'auto') return ['Auto-merged', `Every gate passed, so this run merged ${pr} into ${base} on its own.`]
+    return ['Merged on your approval', am.failed?.length ? `Auto-merge did not run (${am.failed.join(', ')}); you approved the merge.` : 'You approved the merge.']
+  }
+  if (am.result === 'auto-merge') return ['Auto-merge: every gate passed', `Merging ${pr} into ${base}.`]
+  if (am.result === 'review') return [`Waiting for your review: ${am.failed.join(', ')}`, 'Auto-merge stopped because these gates did not pass. Approve and finish, or request changes.']
+  const waiting = am.gates.filter(g => g.result === 'pending').map(g => g.label)
+  return ['Auto-merge: checks still running', `Waiting on: ${waiting.join(', ')}.`]
+}
+
+function gatesMarkdown(state, base) {
+  const h = gatesHeader(state, base)
+  if (!h) return null
+  const rows = state.autoMerge.gates.map(g => `| ${cell(g.label)} | ${cell(g.result)} | ${cell(g.why)} |`)
+  return [`## ${h[0]}`, '', h[1], '', '| Gate | Result | Why |', '| --- | --- | --- |', ...rows, ''].join('\n')
+}
+
+const GATES_HEADING = /^## (Auto-merged|Auto-merge\b|Waiting for your review|Merged on your approval)/
+
+/** Puts the gates block right under summary.md's "# " title, replacing an earlier block. */
+function writeGatesBlock(file, block) {
+  if (!existsSync(file)) fail(`no summary at ${file}; write it from packet-template.md first`)
+  const lines = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n')
+  const start = lines.findIndex(l => GATES_HEADING.test(l))
+  if (start !== -1) {
+    let end = start + 1
+    while (end < lines.length && !/^#{1,2} /.test(lines[end])) end++
+    lines.splice(start, end - start)
+  }
+  if (block) {
+    const title = lines.findIndex(l => /^# /.test(l))
+    const at = title === -1 ? 0 : title + 1
+    lines.splice(at, 0, ...(title === -1 ? [] : ['']), ...block.trimEnd().split('\n'))
+  }
+  const text = lines.join('\n').replace(/\n{3,}/g, '\n\n')
+  writeFileSync(`${file}.tmp`, text.endsWith('\n') ? text : text + '\n')
+  renameSync(`${file}.tmp`, file)
+}
+
+function stateCommentBody(state, summary, base) {
   const p = state.platforms ?? {}
   const lines = [
     `**Autopilot:** ${state.stage}${state.blockedReason ? ` (${state.blockedReason})` : ''}, round ${state.round ?? 0}`,
@@ -108,6 +280,8 @@ function stateCommentBody(state, summary) {
     `Smoke ${RESULT[state.smoke] ?? state.smoke} · iOS ${RESULT[p.ios] ?? p.ios} · Android ${RESULT[p.android] ?? p.android} · Web ${RESULT[p.web] ?? p.web}` +
       (state.mockup_check && state.mockup_check !== 'n/a' ? ` · Mockup ${RESULT[state.mockup_check] ?? state.mockup_check}` : ''),
   ]
+  const gates = gatesMarkdown(state, base)
+  if (gates) lines.push('', gates.replace(/^## (.*)$/m, '**$1**').trimEnd())
   const c = state.checkedOn
   if (c?.host) {
     const list = l => (Array.isArray(l) && l.length ? l.join(', ') : 'none')
@@ -159,6 +333,8 @@ switch (cmd) {
       platforms: { ios: 'pending', android: 'pending', web: 'pending' },
       // The mockup check (app-check's app.mockup-check): n/a until a mockup is chosen.
       mockup_check: 'n/a',
+      // Auto-merge consent and gates (autopilot.auto_merge); see `consent`, `gate`, `gates`.
+      autoMerge: null,
       pr: null,
       startedAt: prior?.startedAt ?? now,
       history: [...(prior?.history ?? []), { stage: 'setup', at: now }],
@@ -201,7 +377,7 @@ switch (cmd) {
     if (!pr) fail('no PR in the state; set pr first')
     const slug = repoSlug()
     const sumFile = join(loc.dir, 'summary.md')
-    const body = stateCommentBody(state, existsSync(sumFile) ? readFileSync(sumFile, 'utf8') : null)
+    const body = stateCommentBody(state, existsSync(sumFile) ? readFileSync(sumFile, 'utf8') : null, autoMergeSettings(loc).base)
     const existing = findStateComment(slug, pr)
     const payload = JSON.stringify({ body })
     if (existing) gh(['-X', 'PATCH', `repos/${slug}/issues/comments/${existing.id}`, '--input', '-', '--silent'], payload)
@@ -230,6 +406,51 @@ switch (cmd) {
     process.stdout.write(loc.dir + '\n')
     break
   }
+  case 'consent': {
+    const state = load(loc)
+    const am = (state.autoMerge = state.autoMerge ?? {})
+    if (rest[0] === 'revoke') {
+      am.consent = null
+      am.revoked = rest[1] ?? 'you turned auto-merge off for this run'
+    } else if (rest.length) {
+      fail('consent takes no arguments, or: revoke "why"')
+    } else {
+      if (state.autoApprove) fail('a --no-approval run never auto-merges, so it takes no consent')
+      const now = new Date()
+      am.consent = { at: now.toISOString(), day: now.toLocaleDateString('en-CA'), base: autoMergeSettings(loc).base }
+      delete am.revoked
+    }
+    save(loc, state)
+    break
+  }
+  case 'gate': {
+    const [name, result, why] = rest
+    const g = GATES.find(x => x.key === name)
+    if (!g) fail(`unknown gate "${name ?? ''}"; one of: ${GATES.map(x => x.key).join(', ')}`)
+    if (g.derived) fail(`gate ${name} comes from the state; set ${name === 'ui' ? 'smoke' : name === 'app' ? 'platforms.<platform>' : name === 'mockup' ? 'mockup_check' : 'it with consent'} instead`)
+    if (name === 'size') fail('size comes from: gates --lines <n>')
+    if (!GATE_RESULTS.includes(result)) fail(`gate result must be one of: ${GATE_RESULTS.join(', ')}`)
+    const state = load(loc)
+    const am = (state.autoMerge = state.autoMerge ?? {})
+    am.recorded = { ...(am.recorded ?? {}), [name]: { result, why: why ?? result } }
+    save(loc, state)
+    break
+  }
+  case 'gates': {
+    const i = rest.indexOf('--lines')
+    const state = load(loc)
+    const cfg = autoMergeSettings(loc)
+    if (rest.includes('--as-is')) {
+      if (!state.autoMerge?.gates) fail('no gates evaluated yet; run gates first')
+    } else evaluateGates(loc, state, i === -1 ? undefined : rest[i + 1])
+    save(loc, state)
+    const block = gatesMarkdown(state, cfg.base)
+    if (rest.includes('--write')) writeGatesBlock(join(loc.dir, 'summary.md'), block)
+    process.stdout.write(`result: ${state.autoMerge.result}${state.autoMerge.failed?.length ? ` (failed: ${state.autoMerge.failed.join(', ')})` : ''}\n`)
+    if (block) process.stdout.write('\n' + block)
+    else process.stdout.write('Auto-merge is off for this repo (autopilot.auto_merge.enabled is not true).\n')
+    break
+  }
   default:
-    fail(`unknown command "${cmd ?? ''}"; one of: dir, init, stage, set, show, sync-pr, pull-pr`)
+    fail(`unknown command "${cmd ?? ''}"; one of: dir, init, stage, set, show, sync-pr, pull-pr, consent, gate, gates`)
 }

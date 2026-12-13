@@ -192,7 +192,12 @@ init --title "<PR title>" --issue <N>`, then `<state> set pr '{"number": <n>, "u
    `git fetch origin <branch> && git worktree add <worktree_dir>/<branch with / as -> <branch> && cd <worktree_dir>/<branch with / as -> && <install> && <dev_server>`.
 2. **Passed** (no platform, no UI check and no mockup check `failed`; `n/a` platforms,
    including the ones this machine doesn't check, don't count against it): `<state> stage
-   ready-for-review`.
+   ready-for-review`. When the run may auto-merge (`autopilot.auto_merge.enabled` and the state
+   has `autoMerge.consent`), also run `<state> gates --write` before rendering: the page then
+   says which gates the remote run still checks (verify, review, base branch, CI, unchanged) or
+   which already failed. The remote run evaluates the gates and merges or stops; its result shows
+   in the PR's state comment, not on this page. A `skipped` platform passes the queue but fails
+   the app check gate unless `allow_skipped_platforms`.
    **Failed:** `<state> stage fixing` (the remote session fixes it; the page then says so).
 3. Render and publish as `/workflow:autopilot` Phase 5 steps 3-6 do (`<render>`, a private
    Artifact). If the state has a `review.url` from an earlier round, update that page; never

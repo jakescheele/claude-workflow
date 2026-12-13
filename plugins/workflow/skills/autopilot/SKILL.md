@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: Take one issue from plan to a reviewed, app-checked branch in its own worktree, then finish it on your approval, with nobody watching in between. Runs /workflow:implement, /workflow:app-check and /workflow:finish in caller mode, keeps a state file a project board can read, and publishes a review page. Pass an issue number or a description, plus --no-approval to skip the plan approval. Only for repos whose .claude/workflow.md sets autopilot.enabled.
+description: Take one issue from plan to a reviewed, app-checked branch in its own worktree, then finish it on your approval, with nobody watching in between. Runs /workflow:implement, /workflow:app-check and /workflow:finish in caller mode, keeps a state file a project board can read, and publishes a review page. With autopilot.auto_merge on and your plan approval, it merges on its own when every gate passes. Pass an issue number or a description, plus --no-approval to skip the plan approval. Only for repos whose .claude/workflow.md sets autopilot.enabled.
 argument-hint: "<#issue | description> [--no-approval]"
 ---
 
@@ -18,6 +18,10 @@ setup > planning > awaiting-approval > building > sim-testing > ready-for-review
                                                                        +- fixing  (you asked for changes)
 any stage > blocked  (needs your answer; the run resumes once you give it)
 ```
+
+With **auto-merge** on (`autopilot.auto_merge.enabled`, off by default), a run whose plan you
+approved goes from `sim-testing` straight to `finishing` and `done` when every gate in "Auto-merge"
+passes; any failed gate falls back to `ready-for-review` as usual.
 
 In a **remote session** with the sim queue on (see "Remote sessions" below), a branch that
 changes app code stops at `awaiting-sim` after building: `/workflow:sim-queue` on a local
@@ -67,6 +71,10 @@ autopilot:
     conflict_risk: true         # Conflict Risk lists an open PR or another worktree on the same files
     plan_sections: []           # plan sections that stop when not "None", e.g. [Database Changes]
     paths: []                   # the plan creates or changes one of these (folder/, glob or exact path)
+  auto_merge:                   # merge on its own when every gate passes (see "Auto-merge")
+    enabled: false
+    allow_skipped_platforms: false  # true: a platform that was meant to run but couldn't doesn't block
+    max_lines: 300              # the diff must be under this; default: review_required_lines
 ```
 
    Also read `## Autopilot` in the body (project notes: where runs should start, how many run
@@ -94,8 +102,8 @@ The session may run with nobody watching. So:
   else.
 - **Never run anything in `autopilot.never_run`**, nor anything else that writes to a shared
   remote service (a shared database, a deploy). List what the branch needs under "Not done or
-  risky" instead. Never merge without the user's approval in this session (Phase 7). Never
-  force-push. Never touch the user's dev servers or default ports (the plugin's rules and
+  risky" instead. Never merge without the user's approval in this session (Phase 7), except
+  an auto-merge that meets every gate under "Auto-merge". Never force-push. Never touch the user's dev servers or default ports (the plugin's rules and
   `/workflow:app-check`'s apply in full).
 - **Never write into the main checkout** except the plan file in `.claude/plans/` and the packet
   folder in `<state_dir>`. Never `git checkout`, `pull` or `stash` there: other sessions use it
@@ -115,7 +123,7 @@ The session may run with nobody watching. So:
 
 | File | What |
 | --- | --- |
-| `state.json` | `stage`, `needsYou`, `blockedReason`, `issue`, `title`, `branch`, `worktree`, `sessionId`, `cloudSessionId`, `cloudSessionName`, `autoApprove`, `round`, `smoke`, `platforms.{ios,android,web}`, `checkedOn.{host,platforms,notHere}`, `mockup_check`, `pr`, `mockups.{url,chosen,options,checklist}`, `review.{url,files,renderedAt}`, `history`, timestamps |
+| `state.json` | `stage`, `needsYou`, `blockedReason`, `issue`, `title`, `branch`, `worktree`, `sessionId`, `cloudSessionId`, `cloudSessionName`, `autoApprove`, `round`, `smoke`, `platforms.{ios,android,web}`, `checkedOn.{host,platforms,notHere}`, `mockup_check`, `pr`, `mockups.{url,chosen,options,checklist}`, `autoMerge.{consent,revoked,recorded,gates,failed,result,sha,mergedBy}`, `review.{url,files,renderedAt}`, `history`, timestamps |
 | `plan.md` | Copy of the plan, refreshed whenever the plan changes |
 | `summary.md` | The review packet, from [`packet-template.md`](packet-template.md) |
 | `shots/` | Screenshots, `<platform>-<nn>-<slug>.png`, and the chosen mockup as `mockup-<nn>-<slug>.png` |
@@ -132,6 +140,11 @@ Commands:
 <state> set mockups '{"url": "https://claude.ai/...", "chosen": "b", "options": ["a", "b", "c"]}'
 <state> set mockups.checklist '["01 event-detail: attendee count under the event title", "..."]'
 <state> set mockup_check passed          # passed | failed | skipped | n/a | pending
+<state> consent                           # the plan approval included auto-merge (records the time)
+<state> consent revoke "<why>"            # auto-merge is off for the rest of this run
+<state> gate ci passed "<why>"            # verify | review | base | ci | left_for_user | unchanged; passed | failed | pending
+<state> gates --lines <n> --write         # evaluate every gate; put the header and gates table atop summary.md
+<state> gates --write --as-is             # rewrite that block from the stored gates (after a merge)
 <state> show
 <state> sync-pr                           # copy state + summary.md into the PR's state comment
 <state> pull-pr <number>                  # the reverse, used by /workflow:sim-queue and new sessions
@@ -141,7 +154,9 @@ Commands:
 adds one to `round`. `smoke` holds the UI check's result (`ui_check`); `n/a` when the repo has
 none. `mockup_check` holds the mockup check's result (Phase 4): `n/a` from `init`, `pending` once
 a mockup is chosen, then the first word of `app.mockup-check`'s line. A gate that needs the
-build to match the mockup reads it: only `passed` and `n/a` count as clean.
+build to match the mockup reads it: only `passed` and `n/a` count as clean. `autoMerge` holds the
+auto-merge consent and gates (see "Auto-merge"); `gates` prints `result: auto-merge`, `review`
+(a gate failed), `pending` (a gate isn't checked yet) or `off` on its first line.
 
 The folder must be git-ignored; `/workflow:finish` removes it after the merge when
 `cleanup_paths` lists it (`<state_dir>/<worktree name>`).
@@ -209,6 +224,10 @@ Copy the plan into the packet: `cp <main checkout>/.claude/plans/<worktree name>
   is the plan (Summary, What changes for users, Mockups, the `## Plan sections` sections such as
   Database Changes, Conflict Risk, Open Questions, Implementation Order; terse), then on its own
   last line: `Approve this plan?`
+  - **With auto-merge on** (`autopilot.auto_merge.enabled`): put this line just above the
+    question: `Auto-merge is on: if every check passes, this run merges into <base_branch>
+    without asking again. Reply "approve, review first" to keep the final review.` The run may
+    auto-merge only when this line was in the approval message.
   - **With mockups:** the Mockups part is the page link and one line per option (`A: <name>
     (Recommended): <trade-off>`), and the last line is `Approve this plan with mockup
     <recommended letter>?` The user can reply with another letter, or a change ("B, but
@@ -229,7 +248,11 @@ approval):
   and `**` are globs, anything else is an exact path).
 
 **The user's reply:**
-- Approves: `<state> stage building`, then run `build.*` with the outcome (`approved`, or
+- Approves: with auto-merge on, record the consent first: `<state> consent` when the message had
+  the auto-merge line and the reply doesn't opt out, or `<state> consent revoke "you asked to
+  review it first"` when it does ("review first", "no auto-merge"). A `--no-approval` run records
+  nothing: it never auto-merges, and its packet says so. Then `<state> stage building`, and run
+  `build.*` with the outcome (`approved`, or
   `approved with mockup <letter>`). With mockups, `plan.record-choice` records the choice
   (mockups.md section 5) and writes its checklist; also `<state> set mockups.chosen <letter>`,
   `<state> set mockups.checklist '<the checklist lines as a JSON array>'`, `<state> set
@@ -326,6 +349,11 @@ each `mockup-*` PNG in `<packet>/shots/` with the matching platform shots and wr
 
 ## Phase 5: Review packet
 
+**Auto-merge first.** When `autopilot.auto_merge.enabled` is on, run the gate pre-check in
+"Auto-merge" (step 1) right after step 1 below. If every gate checked so far passes, skip the rest
+of this phase and go to "Auto-merge" step 2: the run doesn't stop here. Otherwise continue with
+step 2: the gates block at the top of `summary.md` shows the user which gates failed.
+
 1. Write `<packet>/summary.md` from [`packet-template.md`](packet-template.md). Write it for
    the product owner: what changes in the app, not in the code. "Try it yourself" is `cd
    <worktree> && <dev_server>`. When `<packet>/shots/mockup-check.md` exists, put each of its
@@ -356,6 +384,7 @@ each `mockup-*` PNG in `<packet>/shots/` with the matching platform shots and wr
    the final message.
 
 The final message of the turn, short:
+- With auto-merge on: first `Not auto-merged: <each failed gate>: <its why>`.
 - The "What changes in the app" bullets.
 - One line per platform result, the UI check line, and the mockup check line (when not `n/a`).
 - "Not done or risky" items, if any.
@@ -368,7 +397,11 @@ Note the commit the user reviews (`git rev-parse HEAD`); Phase 7 passes it to fi
 
 When the user asks for changes (in this session, or a board sends them):
 
-1. `<state> stage fixing`. If the user asks for a different mockup option, `fix-round` step 2
+1. `<state> stage fixing`. With auto-merge on, a fix round the user asks for ends auto-merge for
+   the run: `<state> consent revoke "you asked for changes at review"`, unless the reply also says
+   to merge it on its own once it passes ("fix the spacing, then auto-merge"): then `<state>
+   consent` again. A fix round the run starts itself (a failed sim queue check) keeps the consent.
+   If the user asks for a different mockup option, `fix-round` step 2
    records it and its checklist (`plan.record-choice`); also `<state> set mockups.chosen
    <letter>`, `<state> set mockups.checklist ...`, `<state> set mockup_check pending`, and
    replace the `mockup-*` PNGs before building it. A requested layout change that departs from
@@ -384,6 +417,111 @@ When the user asks for changes (in this session, or a board sends them):
 5. Back to `ready-for-review`, re-render and republish the page (Phase 5 steps 2-6, same page),
    and end with the same short final message.
 
+## Auto-merge
+
+Only when `autopilot.auto_merge.enabled` is `true` (off by default, so a repo that doesn't set it
+always stops at Phase 5). The run merges into `base_branch` on its own only when **every** gate
+below passes; any failed gate falls back to the Phase 5 review stop, with the failed gates at the
+top of the review page and in the final message. It never merges into `release_branch`: releases
+stay manual (`/workflow:release`).
+
+| Gate | Passes when | Recorded by |
+| --- | --- | --- |
+| Your approval | the user approved the plan (and mockup) in this run, and the approval message had the auto-merge line (Phase 2). A `--no-approval` run never passes | `<state> consent` |
+| Verify | `verify` passed on the final commit: `finish.verify`, plus a final commit that touches only docs and lessons files (the "Approved runs" rule) | `<state> gate verify` |
+| UI check | `smoke` is `passed`, or `n/a`/off (no UI check for this change) | the state |
+| App check | every platform is `passed` or `n/a` (`n/a` includes platforms `app_check.by_host` leaves to another machine). `failed` blocks; `skipped` blocks unless `allow_skipped_platforms` | the state |
+| Mockup check | `mockup_check` is `passed` or `n/a` | the state |
+| Code review | `finish.review` found nothing introduced by this branch | `<state> gate review` |
+| Base branch | `finish.sync` merged `origin/<base_branch>` without a conflict (or had nothing to merge) and verify ran after it; `base_branch` is neither `release_branch` nor the repo's default branch (a repo with no `dev` never auto-merges: that merge is a release) | `<state> gate base` |
+| CI | every required check on the PR is green after a bounded wait (step 3); a repo with no checks passes | `<state> gate ci` |
+| Nothing left for you | no `never_run` step is needed (the packet's "Not done or risky" lists none); no `forced_stops.plan_sections` section is filled in (for example Database Changes); no file in `git diff --name-only origin/<base_branch>...HEAD` matches `forced_stops.paths` (for example `supabase/functions/`); no `## Finish steps` `(after merge)` step that deploys or migrates applies. Database and function changes never auto-merge | `<state> gate left_for_user` |
+| Size | the diff (`git diff --shortstat origin/<base_branch>...HEAD`, insertions plus deletions) is under `max_lines` (default `review_required_lines`) | `<state> gates --lines <n>` |
+| Unchanged | the PR's head is the commit the gates were evaluated on, and the merge is pinned to it | `<state> gate unchanged` |
+
+These gates check what a run can check. They are no substitute for branch protection: required
+reviews and checks on GitHub still apply, and a merge GitHub refuses falls back to the review.
+
+1. **Pre-check** (from Phase 5, after the packet is written). Record what is known:
+   `<state> gate left_for_user <passed|failed> "<why>"` from the plan and the branch diff as the
+   table says (name the never_run step, section or path when it fails), then `<state> gates
+   --lines <n> --write`. `result: review`: a gate already fails (no consent, a skipped platform,
+   a Database Changes section, too large). Continue with Phase 5 step 2 (the review stop); don't
+   run `/workflow:finish`. Otherwise (`pending`: verify, review, base, CI and unchanged come
+   later) go on to step 2.
+2. **Finish up to the PR.** `<state> stage finishing`, then follow `/workflow:finish` in caller
+   mode **without** `--approved` (the user hasn't seen the result), from `finish.setup` through
+   `finish.pr`. After `finish.pr`, `<state> set pr '{"number": <n>, "url": "<url>"}'`.
+   A `blocked` result on the way is a failed gate and today's stop: record it (`finish.sync`
+   conflict: `gate base failed`; `finish.verify`: `gate verify failed`; `finish.review` findings:
+   `gate review failed`, with the findings under "Not done or risky"; a `finish.docs` conflict:
+   `gate left_for_user failed "doc conflict needs your call"`), run `<state> gates --write`,
+   render and publish the page (Phase 5 steps 3-6), then `<state> stage blocked "<reason>"` and
+   end the turn with the question as Phase 7 step 2 does.
+3. **Insert between `finish.pr` and `finish.merge`** (caller mode allows it):
+   - Record what finish showed: `<state> gate verify passed "<commands>"` (and `failed` if
+     `finish.commit` made a commit with more than docs and lessons files, unless verify ran again
+     on it), `<state> gate review passed "<review>: nothing introduced by this branch"` (or `"skipped:
+     <why>"` when finish skipped it by its own rules), and `<state> gate base passed "merged
+     origin/<base_branch> cleanly, verify ran after"` or `failed` with the reason (a conflict, or
+     `base_branch` is the release or default branch).
+   - **CI, bounded wait.** Up to 30 minutes, checking every 30 seconds: `gh pr checks <n> --repo
+     "$REPO" --required --json name,bucket`. Green means every check's `bucket` is `pass` or
+     `skipping`; `fail` or `cancel` means failed (stop waiting); `pending` means wait. When the
+     base branch requires no checks (`--required` lists none), use every check on the PR the same
+     way (drop `--required`). No checks at all ("no checks reported"): passed, `"no checks on this
+     repo"`. Still pending at 30 minutes: failed, `"<names> still running after 30 minutes"`. In a
+     remote session with `gh-rest`, read `gh api $R/commits/<sha>/check-runs` (`status`,
+     `conclusion`) and `gh api $R/commits/<sha>/status` (`state`) instead. Record `<state> gate ci
+     <passed|failed> "<why>"`.
+   - Run the `left_for_user` check again on the final diff (the base merge can add files).
+   - **Unchanged:** `SHA=$(git rev-parse HEAD)` and `gh pr view <n> --repo "$REPO" --json
+     headRefOid -q .headRefOid` (REST: `gh api $R/pulls/<n> --jq .head.sha`). Equal: `<state> gate
+     unchanged passed "PR head is <short sha>, the commit checked"`; different: `failed`.
+   - `<state> gates --lines <n> --write` with the final diff's line count.
+4. **`result: auto-merge`:** run `finish.merge` as `/workflow:finish --auto-merge=<SHA>` (its
+   "Auto-merge runs"): no question, and the merge is pinned to `<SHA>`. It returns `MERGED`:
+   `<state> set autoMerge.mergedBy auto`, then go on as Phase 7 steps 4-5 (labels, after-merge
+   steps, `<state> stage done`, `<state> gates --write --as-is` so the header reads "Auto-merged",
+   re-render and republish, `sync-pr`, cleanup). The final message starts with `Auto-merged PR
+   #<n> into <base_branch>: every gate passed.` and has no question. A merge GitHub refuses (a
+   required review, the head moved, a check turned red) is a failed gate: record it (`unchanged`
+   or `ci`, with GitHub's reason), `<state> gates --write --as-is`, and fall back as in step 5.
+5. **`result: review` (fallback):** don't run `finish.merge` (in caller mode it would only return
+   `needs-approval`) or `finish.cleanup`; the PR stays open. Note the reviewed commit (`git
+   rev-parse HEAD`), then Phase 5 steps 2-6 (`ready-for-review`, render, publish, save the link,
+   `sync-pr`) and its final message, which starts with the failed gates. The user's approval then
+   runs Phase 7 as usual: `/workflow:finish --approved=<sha>` reuses the open PR.
+
+The gates block at the top of `summary.md` (and so of the review page) is one of:
+
+```markdown
+## Auto-merged
+
+Every gate passed, so this run merged PR #912 into dev on its own.
+
+| Gate | Result | Why |
+| --- | --- | --- |
+| Your approval | passed | you approved the plan on 2026-12-12 with auto-merge on |
+| ... | | |
+```
+
+```markdown
+## Waiting for your review: CI, Size
+
+Auto-merge stopped because these gates did not pass. Approve and finish, or request changes.
+
+| Gate | Result | Why |
+| --- | --- | --- |
+| CI | failed | 1 required check failing: test (ubuntu) |
+| Size | failed | 412 lines (max_lines is 300) |
+| ... | | |
+```
+
+`sync-pr` puts the same header and table in the PR's state comment. A project board needs no
+change: the stages are the same (`done` after an auto-merge, `ready-for-review` after a
+fallback).
+
 ## Phase 7: Finish
 
 Only on the user's approval of **this** review (a reply in this session such as "approve", or a
@@ -398,7 +536,9 @@ board's approve message). Approval of the plan is not approval to merge.
 3. After `finish.pr`, record the PR: `<state> set pr '{"number": <n>, "url": "<url>"}'`.
 4. After `finish.merge` and `finish.after-merge`, before `finish.cleanup` removes the worktree
    and the packet folder: `<state> stage done`, then re-render and republish the review page
-   once (Phase 5 steps 3-4) so it shows "Merged" and the PR, and `<state> sync-pr`. Then let
+   once (Phase 5 steps 3-4) so it shows "Merged" and the PR, and `<state> sync-pr`. When the
+   run fell back from auto-merge, run `<state> gates --write --as-is` before re-rendering, so the
+   header reads "Merged on your approval". Then let
    the cleanup run. The published page stays; only the local copies go.
 5. Final message: the PR link, the issues labeled, and anything still to do by hand (each
    `never_run` step the branch needs) from the packet's "Not done or risky".
@@ -469,9 +609,14 @@ queue is on (it runs it), else `skipped`.
 a message from the queue's session, or the user says it ran):
 1. `<state> pull-pr <n>`: takes the queue's check results, its filled-in `summary.md` and the
    review page link.
-2. **Passed:** `<state> stage ready-for-review`, `<state> sync-pr`, and end with the Phase 5
-   final message (the review page link comes from the state). Don't render or publish the page
-   again: the queue did.
+2. **Passed:** with auto-merge on, go to "Auto-merge" step 1 (the pre-check, on the queue's
+   results) and on through step 5, with the remote adaptations of Phase 7 below. Don't render or
+   publish the page in this session (the queue's shots are on the local machine, and a page
+   rendered here would lose them): `gates --write` and `sync-pr` put the gates header and table
+   in the PR's state comment, which is the record. On a fallback, or with auto-merge off:
+   `<state> stage ready-for-review`, `<state> sync-pr`, and end with the Phase 5 final message
+   (the review page link comes from the state). Don't render or publish the page again: the
+   queue did.
 3. **Failed:** `<state> stage fixing`, then Phase 6 from its step 2, using the failure details
    in the queue's comment (what failed, on which platform, the steps and the log errors, or the
    mockup checklist lines that don't match). After
@@ -488,7 +633,7 @@ that touched no ios or android path): render and publish as usual, then `<state>
 **Phase 6.** If the fix changes app code and the sim queue is on, it goes back through the
 queue (as for a failure above) before the next review.
 
-**Phase 7.** `/workflow:finish --approved=<sha>` with the remote adaptations: it marks the draft
+**Phase 7 and Auto-merge.** `/workflow:finish --approved=<sha>` (or `--auto-merge=<sha>`) with the remote adaptations: it marks the draft
 ready, merges through REST when needed and deletes the remote branch; there is no worktree to
 clean up. Also remove the `sim_queue.labels` from the PR and `sim_queue.waiting_label` from the
 issue.
@@ -513,7 +658,9 @@ The user's replies continue the run in the same conversation. If the run was int
 2. Pick up at the stage it shows: `awaiting-sim` checks the PR's comments for a sim queue
    result ("When the sim queue reports back") and otherwise re-subscribes to the PR and waits;
    `awaiting-approval`, `ready-for-review` or `blocked` re-sends that stop's message;
-   `building`, `sim-testing` or `fixing` re-runs that phase from its start (runs and servers
+   `finishing` with `autoMerge.consent` and no merged PR re-runs "Auto-merge" from step 2 (finish
+   is safe to repeat: it reuses the open PR); `building`, `sim-testing` or `fixing` re-runs that
+   phase from its start (runs and servers
    from before are gone, or cleaned up by the next app-check run).
 
 ## Launching several at once
