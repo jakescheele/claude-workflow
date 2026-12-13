@@ -58,14 +58,31 @@ Then collect, without changing anything:
   it, and which paths are app code versus web code. That gives `app_check.platforms` and each
   platform's keys. Sign-in users, deep links, data queries, quirks and cleanup checks from the
   old skill go into `## App check`. Leave `platforms: []` when nothing like it exists.
-- **Caller skills:** an old `autopilot` (or similar) skill that runs implement and finish
-  unattended: it hints at `checkpoint_commits: auto`, `cleanup_paths` for its state folder, and
-  `## Implement steps` hooks (a tracker sync after the claim). Mention that such a skill can be
-  rewritten on top of the plugin's caller mode (`skills/_shared/caller-mode.md`).
+- **Autopilot and sim queue:** an old `autopilot` (or similar) skill that runs implement and
+  finish unattended, and an old `sim-queue` (or similar) that checks remote branches locally.
+  They map to `/workflow:autopilot` and `/workflow:sim-queue`. Read them (and any state script
+  next to them) for:
+  - `autopilot.state_dir` (where its `state.json` folders live; keep that path if a project
+    board reads it), `review_dir`, and `review_label` (the review page's eyebrow);
+  - `autopilot.never_run`: commands it says an unattended run must never run (a migration push,
+    a deploy, a reset of a shared database);
+  - `autopilot.forced_stops`: what makes it wait for approval even with `--no-approval` (plan
+    sections such as Database Changes go in `plan_sections`, folders such as edge functions in
+    `paths`);
+  - `autopilot.ui_check_env` and `app_check_env`: environment prefixes it puts in front of the
+    smoke test and the hold commands (queue and time limits);
+  - `sim_queue.labels`, `label_colors`, `waiting_label` (the issue label while a branch waits),
+    `platforms`, the reused worktree's name and the lockfile it checks before installing;
+  - project advice (where runs start, how many at once, lane limits) for `## Autopilot`, and
+    which missing prerequisite stops the queue for `## Sim queue`;
+  - and the usual hints: `checkpoint_commits: auto`, `cleanup_paths` for its state folder
+    (`<state_dir>/<worktree name>`), `## Implement steps` hooks (a tracker sync after the claim).
+  Another caller skill that doesn't match these can be rewritten on top of the plugin's caller
+  mode (`skills/_shared/caller-mode.md`).
 - **Remote sessions:** an old `web-session-adaptations.md` or similar. Project specifics
   (Docker, image registries, which services run there) go into `## Remote sessions`; the
   generic parts are already in the plugin.
-- **Old per-repo skills:** existing `.claude/skills/{implement,finish,commit,release,doc-audit,log-meeting,gh-issues,discuss,autopilot,sim-check}`
+- **Old per-repo skills:** existing `.claude/skills/{implement,finish,commit,release,doc-audit,log-meeting,gh-issues,discuss,autopilot,sim-check,sim-queue}`
   and `.claude/skills/_shared/`. Read them for project-specific steps (extra plan sections,
   release steps such as version bumps, builds or deploy checks, docs to sync, lessons files,
   meeting folders, labels a triage filter hides, topics a discussion must cover such as
@@ -94,7 +111,11 @@ multi-select). Both default to off and empty. If step 2 found a UI check script,
 set `ui_check` (show the command and paths); it defaults to off. If it found a hold script or a
 web dev server, ask whether to fill in `app_check` and `## App check` (show the platforms and
 each start, ready, info and stop value); it defaults to off. Never put the user's dev port
-(8081, 3000, or a `dev_server` port) in it.
+(8081, 3000, or a `dev_server` port) in it. If it found an autopilot or sim queue skill, ask
+whether to turn on `autopilot` (and `sim_queue`), showing the `never_run` list, the forced
+stops, the env prefixes and the labels you carried over; both default to off. Autopilot needs
+`app_check` for its app checks (without it, the review says nobody looked at the app), and the
+sim queue needs `app_check` entries for its platforms.
 
 Ask (AskUserQuestion): "Write this to .claude/workflow.md?" with options to write it, or to
 change something first. Loop until approved. Never write without a yes.
@@ -107,7 +128,9 @@ Write the file. Then check `.gitignore` both ways with `git check-ignore -v <pat
   exceptions; offer to add `!.claude/workflow.md` (and `!.claude/settings.json`) next to them.
 - `.claude/plans/` and the `worktree_dir` folder MUST be ignored; offer to add them if not. With
   `app_check` on, its screenshot folder (`app_check.shots`, default `.claude/app-check/`) must be
-  ignored too.
+  ignored too. With `autopilot` on, `autopilot.state_dir` and `autopilot.review_dir` (defaults
+  `.claude/autopilot/` and `.claude/review/`) must be ignored, and `cleanup_paths` should hold
+  `<state_dir>/<worktree name>`.
 
 Then offer, as separate yes/no questions, never done silently:
 

@@ -257,7 +257,7 @@ Show the screenshots, except in caller mode (the caller shows them):
 
 ## Caller mode
 
-Another skill (for example a repo's own `/autopilot` or a queue that checks cloud branches) can
+Another skill (for example `/workflow:autopilot`, or `/workflow:sim-queue` checking remote branches) can
 run this skill without dialogs, as `_shared/caller-mode.md` describes, by saying it follows
 `/workflow:app-check` in caller mode. The caller may set, and these override workflow.md:
 

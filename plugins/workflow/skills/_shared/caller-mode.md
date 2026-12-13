@@ -1,6 +1,6 @@
 # Caller mode (shared skill reference)
 
-How another skill (a *caller*, for example a repo's own `/autopilot`) runs the phases of
+How another skill (a *caller*, for example `/workflow:autopilot`, `/workflow:sim-queue` or a repo's own skill) runs the phases of
 `/workflow:implement`, `/workflow:finish` and `/workflow:app-check` without dialogs, so a session can work with
 nobody watching and stop only where the caller decides.
 
