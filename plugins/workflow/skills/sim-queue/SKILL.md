@@ -45,6 +45,7 @@ sim_queue:
   waiting_label: ""            # issue label while a branch waits for the queue (swapped with issues.claim_label); "" = none
   worktree: sim-queue          # the reused worktree, <worktree_dir>/<worktree>
   lockfile: package-lock.json  # reinstall in the queue worktree only when this file changed; "" = always install
+  install: ""                  # install command there, e.g. npm ci (never rewrites the lockfile); "" = the repo's install
 ```
 
    Read `## Sim queue` in the body for project notes (prerequisites, what blocks the whole
@@ -110,14 +111,16 @@ git -C "$WT" checkout -B <branch> origin/<branch>
   file, an artifacts folder).
 - Copy each `copy_into_worktree` file from `$REPO_ROOT` into `$WT` when it exists there and not
   in `$WT` (never print its contents).
-- Install only when `sim_queue.lockfile` changed since the last install (skip when `install` is
-  `none`):
+- Install only when `sim_queue.lockfile` changed since the last install. `<install>` is
+  `sim_queue.install`, else the repo's `install` (skip when that is `none`):
   ```bash
   cd "$WT" && H=$(shasum <lockfile> | cut -d' ' -f1) && M="$(git rev-parse --absolute-git-dir)/sim-queue-lock"
   [ "$(cat "$M" 2>/dev/null)" = "$H" ] || { <install> && echo "$H" > "$M"; }
   ```
   The marker lives in the worktree's own git folder, so it never shows in `git status`. With
-  an empty `lockfile`, always run `install`.
+  an empty `lockfile`, always install. If the install changes a tracked file (a lockfile
+  rewrite), report it and restore it with `git -C "$WT" checkout -- <file>`: the queue never
+  changes the branch.
 
 Run everything below from `$WT`.
 

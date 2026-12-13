@@ -88,6 +88,7 @@ sim_queue:
   waiting_label: ""             # issue label while a branch waits for the queue (swapped with claim_label); "" = none
   worktree: sim-queue           # reused worktree, <worktree_dir>/<worktree>
   lockfile: package-lock.json   # reinstall in that worktree only when this file changed; "" = always
+  install: ""                   # install command there, e.g. npm ci; "" = install above
 
 review: code-review           # project agent in .claude/agents to review the diff before commit,
                               # "builtin" for the /code-review skill, or "none"
