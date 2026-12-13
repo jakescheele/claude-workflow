@@ -64,6 +64,7 @@ Below, `<base>` means `base_branch` and `<wt_dir>` means `$MAIN_ROOT/<worktree_d
       Ask via `AskUserQuestion`. Options: each plausible match (`#N: title`), `Create new issue`, and `Skip issue tracking` (only when linking is not required).
    b. **Create** (only after the user picked it): `gh issue create --title "<from the request, without a conventional prefix like chore:>" --body "Tracked via /workflow:implement."`, adding `--label` from `issues.type_labels` for the type (if the type is listed there and the label exists; unlisted types get no type label) and `--milestone` when `issues.milestone` is set. Capture the number.
    c. **Block on an existing claim.** `gh issue view $ISSUE_NUM --json labels,assignees,comments`. If it already has `issues.claim_label`, STOP, show the latest claim comment (who, when, branch), and ask via `AskUserQuestion`: `Coordinate first` (abort) / `Pick a different issue` / `Take it over` (proceed and post a takeover comment).
+   c2. **Find the decision record.** In the same comments, find the newest one whose body contains `<!-- decision-record -->` (posted by `/workflow:discuss`; fall back to a comment that starts with `## Decision record` if the marker was lost in an edit). A newer record supersedes older ones. Keep its full text as `$DECISION_RECORD` for Phase 2 and say in one line that you found it (date and comment URL). No record: go on as usual. When `/workflow:discuss` handed over in this same session, the record it just posted is the one.
    d. **Check the label exists:** `gh label list --search "<claim_label>"`. If it is missing, ask once before creating it.
    e. **Claim.** When `issues.claim_when` is `after_plan` (default), claim at the start of Phase 3, so a rejected plan leaves no stale claim. When it is `before_plan`, claim now, before planning, so two people cannot plan the same issue at once; if the plan is then rejected or abandoned, ask whether to remove the label and post a release comment.
       ```bash
@@ -97,6 +98,8 @@ Below, `<base>` means `base_branch` and `<wt_dir>` means `$MAIN_ROOT/<worktree_d
 
 ## Phase 2: Plan (requires user approval)
 
+**Decision record is binding.** If Phase 1 step 3c2 found a decision record (`$DECISION_RECORD`), the plan follows it: build what its Decision and In scope say, leave out its Out of scope, build the chosen option from its `### Mockups` section when it has one (no new mockups), and carry its Open questions into Key Decisions rather than settling them silently. The research below can still show the record is wrong or out of date (the code moved, a lesson it missed). Then depart from it only where you must, and list **every** departure under Key Decisions as `Departs from the decision record: <what the record says> -> <what the plan does>, because <reason>`. Its Approach sketch is a starting point, not a constraint: filling in detail is not a departure; changing scope, the chosen option or mockup, or the data approach is.
+
 1. Read the docs relevant to the change: those listed under `## Docs` in workflow.md, plus anything CLAUDE.md points to for this area.
 2. Explore existing patterns (similar pages, components, modules, tests, migrations). Reuse a pattern before inventing one.
 3. Grep the files listed under `## Lessons` for the subsystems you will touch; these hold past incidents.
@@ -123,7 +126,7 @@ Write the plan to `$MAIN_ROOT/.claude/plans/<worktree name>.md` (create parent f
 <one ### section per bullet under "## Plan sections" in workflow.md, each filled in or "None">
 ### Conflict Risk      (recent base commits, open PRs, other worktrees on the same files, or "None found")
 ### Docs Impact        (which docs need updating, or "None")
-### Key Decisions
+### Key Decisions     (chose X over Y, because Z. With a decision record: "Follows the decision record of YYYY-MM-DD", then one "Departs from the decision record: ..." line per departure, or "No departures", then its open questions)
 ### Implementation Order
 ```
 

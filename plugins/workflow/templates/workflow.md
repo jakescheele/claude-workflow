@@ -39,6 +39,14 @@ issues:
   in_dev_label: "status: in-dev"   # set when merged to base_branch; issue closes at release
   type_labels: {feat: enhancement, fix: bug, docs: documentation}   # label for issues the skills create; unlisted types (chore, refactor) get none
   milestone: ""               # milestone for created issues, if the repo uses one
+  priority_labels: [priority:critical, priority:high, priority:medium, priority:low]   # /workflow:gh-issues groups by these, most urgent first. [] for one flat list
+  triage_hide: []             # extra labels /workflow:gh-issues leaves out (claim_label and in_dev_label always are)
+
+# Mockups in /workflow:discuss: private Artifact pages with 2-3 layout options, drawn in the app's theme.
+mockups:
+  enabled: false              # true turns them on
+  tokens: ""                  # file with the theme tokens the page copies (CSS variables, a theme object), e.g. src/styles/theme.css
+  frame: phone                # phone (390 x 844) | tablet (820 x 1180) | desktop (1440 x 900)
 
 commit_trailer: true          # add the Co-Authored-By: Claude trailer to commits (not PRs). false if a deploy host rejects unknown co-authors (Vercel Hobby).
 checkpoint_commits: ask       # during /workflow:implement: ask | auto (commit and push after each passing verify, e.g. for branch previews) | never
@@ -90,6 +98,20 @@ Mark a doc "(flag only)" to have changes reported to you instead of edited.
 ## Lessons
 Where /workflow:finish records durable lessons (incident causes, deploy traps, corrections).
 - Platform gotchas: docs/project-specs/platform-gotchas.md
+
+## Discuss
+Settings for /workflow:discuss. All bullets optional.
+Topic: an extra point every approach option must cover (scope and conflicts always are).
+Research: extra places to read before asking questions.
+Hand over: an extra skill to offer after posting the decision record, besides /workflow:implement.
+- Topic: Database impact: new or changed tables, columns, RLS, RPCs, seed data
+- Research: src/lib/database.types.ts for tables, supabase/migrations/
+- Hand over: /autopilot (pass --no-approval only when the user asks)
+
+## Mockups
+Anything else mockup pages should match (only read when mockups.enabled is true).
+- Font: Inter 400/500/600/700. Icons: lucide, 24px, 2px stroke
+- Tokens: darkVars is the default theme, lightVars the alternate
 
 ## Meetings
 Settings for /workflow:log-meeting.

@@ -6,7 +6,9 @@ per repo by a small `.claude/workflow.md` file.
 | Command | What it does |
 |---|---|
 | `/workflow:setup` | Writes this repo's `.claude/workflow.md` from what the repo already says about itself |
-| `/workflow:implement <description or #issue>` | Links an issue, creates a worktree branch, plans with you, implements after approval |
+| `/workflow:gh-issues` | Lists open issues grouped by priority, leaving out claimed and merged ones |
+| `/workflow:discuss <#issue or description>` | Talks an issue through without touching the repo, then posts a decision record on it that `/workflow:implement` follows |
+| `/workflow:implement <description or #issue>` | Links an issue, creates a worktree branch, plans with you (following the issue's decision record, if any), implements after approval |
 | `/workflow:commit` | Verified checkpoint commit and push on the current feature branch |
 | `/workflow:finish` | Lessons sweep, verify, review, sync with base, PR, merge after confirmation, automatic cleanup once merged |
 | `/workflow:release` | Changelog, PR from the base branch into the release branch, merge, close shipped issues, tag |
@@ -30,8 +32,9 @@ Or let a repo recommend it: `/workflow:setup` offers to add the plugin to the re
 ## Per-repo settings
 
 Each repo has `.claude/workflow.md`: YAML settings (base and release branches, branch naming,
-verify commands, review, merge style, issue labels) plus free-form sections (extra plan
-sections, release steps, docs to keep in sync, where lessons go, meeting notes folder). See
+verify commands, review, merge style, issue and priority labels, mockups) plus free-form sections
+(extra plan sections, release steps, docs to keep in sync, where lessons go, discussion topics,
+meeting notes folder). New features stay off until a repo's workflow.md turns them on. See
 [`plugins/workflow/templates/workflow.md`](plugins/workflow/templates/workflow.md) for every
 key and its default.
 
