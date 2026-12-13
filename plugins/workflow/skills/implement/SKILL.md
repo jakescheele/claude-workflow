@@ -164,7 +164,7 @@ After approval (and the recorded choice), run each `## Implement steps` bullet m
    - Push: first time `git push -u origin <branch>`, then `git push`. If push fails, warn and keep going.
    - Report one line: `Checkpoint: <short sha> <subject>`.
    - Then run each `## Implement steps` bullet marked `(after checkpoint)`.
-6. **Report** (`build.report`) what was created and changed, doc updates, verify results, the UI check line (when `ui_check.command` is set), the chosen mockup (when there was one), and anything left open. Re-print the dev server command (Phase 1 step 8 format) if one is configured, except in a remote session or caller mode.
+6. **Report** (`build.report`) what was created and changed, doc updates, verify results, the UI check line (when `ui_check.command` is set), the chosen mockup (when there was one), and anything left open. When `app_check.platforms` is set and the branch changes a path one of its platforms covers, end with one line suggesting `/workflow:app-check` to look at the change in the running app (caller mode: leave it to the caller). Re-print the dev server command (Phase 1 step 8 format) if one is configured, except in a remote session or caller mode.
 
 ## Follow-ups (`fix-round`)
 

@@ -50,6 +50,14 @@ Then collect, without changing anything:
   That gives `ui_check.command` and `ui_check.paths`; leave `command` empty when nothing like it
   exists. Rules for reading its output (what counts as skipped, where artifacts go) go into
   `## UI check`.
+- **App check:** a script that starts the app and keeps it running for a hand check (`e2e:hold`,
+  `e2e:hold:android`, a `--hold` flag, an old `sim-check` or similar skill), and a web app folder
+  with its own dev server. For each platform found, read the script (or its docs) for: the line
+  that means ready, a machine-readable line of `key=value` pairs (ports, device, stop path), the
+  messages that mean failed versus skipped (missing tool, no free slot, timed out), how to stop
+  it, and which paths are app code versus web code. That gives `app_check.platforms` and each
+  platform's keys. Sign-in users, deep links, data queries, quirks and cleanup checks from the
+  old skill go into `## App check`. Leave `platforms: []` when nothing like it exists.
 - **Caller skills:** an old `autopilot` (or similar) skill that runs implement and finish
   unattended: it hints at `checkpoint_commits: auto`, `cleanup_paths` for its state folder, and
   `## Implement steps` hooks (a tracker sync after the claim). Mention that such a skill can be
@@ -57,7 +65,7 @@ Then collect, without changing anything:
 - **Remote sessions:** an old `web-session-adaptations.md` or similar. Project specifics
   (Docker, image registries, which services run there) go into `## Remote sessions`; the
   generic parts are already in the plugin.
-- **Old per-repo skills:** existing `.claude/skills/{implement,finish,commit,release,doc-audit,log-meeting,gh-issues,discuss,autopilot}`
+- **Old per-repo skills:** existing `.claude/skills/{implement,finish,commit,release,doc-audit,log-meeting,gh-issues,discuss,autopilot,sim-check}`
   and `.claude/skills/_shared/`. Read them for project-specific steps (extra plan sections,
   release steps such as version bumps, builds or deploy checks, docs to sync, lessons files,
   meeting folders, labels a triage filter hides, topics a discussion must cover such as
@@ -83,7 +91,10 @@ already settled): whether to turn on mockups for `/workflow:discuss` and the pla
 `/workflow:implement` (with the token file you found), and which extra topics every discussion
 should cover (offer the ones step 2 found, for example database or deploy impact, as a
 multi-select). Both default to off and empty. If step 2 found a UI check script, ask whether to
-set `ui_check` (show the command and paths); it defaults to off.
+set `ui_check` (show the command and paths); it defaults to off. If it found a hold script or a
+web dev server, ask whether to fill in `app_check` and `## App check` (show the platforms and
+each start, ready, info and stop value); it defaults to off. Never put the user's dev port
+(8081, 3000, or a `dev_server` port) in it.
 
 Ask (AskUserQuestion): "Write this to .claude/workflow.md?" with options to write it, or to
 change something first. Loop until approved. Never write without a yes.
@@ -94,7 +105,9 @@ Write the file. Then check `.gitignore` both ways with `git check-ignore -v <pat
 - `.claude/workflow.md` (and `.claude/settings.json` if step 5.1 is accepted) must NOT be
   ignored, or it never reaches git or new worktrees. Repos often ignore `.claude/*` with
   exceptions; offer to add `!.claude/workflow.md` (and `!.claude/settings.json`) next to them.
-- `.claude/plans/` and the `worktree_dir` folder MUST be ignored; offer to add them if not.
+- `.claude/plans/` and the `worktree_dir` folder MUST be ignored; offer to add them if not. With
+  `app_check` on, its screenshot folder (`app_check.shots`, default `.claude/app-check/`) must be
+  ignored too.
 
 Then offer, as separate yes/no questions, never done silently:
 
