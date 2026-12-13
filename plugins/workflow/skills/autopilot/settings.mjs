@@ -2,8 +2,8 @@
 // the packet folder, and reads the few workflow.md settings the scripts need.
 //
 // workflow.md's frontmatter is read with a small YAML subset reader (nested maps by
-// indentation, scalars, quoted strings, inline [a, b] lists, # comments), which covers the
-// plugin template. No dependencies, so the scripts run anywhere Node 18+ runs.
+// indentation, scalars, quoted strings, inline [a, b] lists and {a: b} maps, nested to any
+// depth, # comments), which covers the plugin template. No dependencies, so the scripts run anywhere Node 18+ runs.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -15,14 +15,83 @@ function scalar(raw) {
   const v = raw.trim()
   if (v === '') return null
   if (/^".*"$/.test(v) || /^'.*'$/.test(v)) return v.slice(1, -1)
-  if (/^\[.*\]$/.test(v)) {
-    const inner = v.slice(1, -1).trim()
-    return inner ? inner.split(',').map(s => scalar(s)) : []
+  if (v.startsWith('[') || v.startsWith('{')) {
+    const c = collection(v, 0)
+    if (c && c.end === v.length) return c.value
   }
   if (v === 'true') return true
   if (v === 'false') return false
   if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v)
   return v
+}
+
+const skipSpace = (s, i) => {
+  while (/\s/.test(s[i] ?? '')) i++
+  return i
+}
+
+/** The index just past the quoted string starting at i, or -1 when it never closes. */
+function quoteEnd(s, i) {
+  const q = s[i]
+  for (let j = i + 1; j < s.length; j++) {
+    if (q === '"' && s[j] === '\\') j++
+    else if (s[j] === q) {
+      if (q === "'" && s[j + 1] === "'") j++
+      else return j + 1
+    }
+  }
+  return -1
+}
+
+/**
+ * One key or value inside an inline [..] or {..}, ending at a character of `stops`. A nested
+ * collection or quoted string is read whole; anything else is plain text, in which balanced
+ * brackets belong to the text (app/[id].tsx).
+ */
+function item(s, from, stops) {
+  const start = skipSpace(s, from)
+  let whole = null
+  if (s[start] === '[' || s[start] === '{') whole = collection(s, start)
+  else if (s[start] === '"' || s[start] === "'") {
+    const end = quoteEnd(s, start)
+    if (end > 0) whole = { value: s.slice(start + 1, end - 1), end }
+  }
+  if (whole) {
+    const end = skipSpace(s, whole.end)
+    if (end < s.length && stops.includes(s[end])) return { value: whole.value, end, raw: s.slice(start, whole.end) }
+  }
+  let depth = 0
+  let end = start
+  for (; end < s.length; end++) {
+    const c = s[end]
+    if (c === '[' || c === '{') depth++
+    else if (depth > 0 && (c === ']' || c === '}')) depth--
+    else if (depth === 0 && stops.includes(c)) break
+  }
+  const raw = s.slice(start, end).trim()
+  return { value: scalar(raw), end, raw }
+}
+
+/** The inline [..] list or {..} map opening at i and the index past it, or null when malformed. */
+function collection(s, i) {
+  const isMap = s[i] === '{'
+  const close = isMap ? '}' : ']'
+  const value = isMap ? {} : []
+  i = skipSpace(s, i + 1)
+  while (i < s.length) {
+    if (s[i] === close) return { value, end: i + 1 }
+    const first = item(s, i, isMap ? ':,}' : ',]')
+    i = first.end
+    if (!isMap) value.push(first.value)
+    else if (s[i] === ':') {
+      const second = item(s, i + 1, ',}')
+      value[first.raw.replace(/^["']|["']$/g, '')] = second.value
+      i = second.end
+    }
+    if (s[i] === ',') i = skipSpace(s, i + 1)
+    else if (s[i] !== close) return null
+  }
+  return null
 }
 
 /** Strips a trailing # comment that is outside quotes. */
@@ -56,13 +125,6 @@ export function parseFrontmatter(text) {
     if (rest === '') {
       parent[key] = {}
       stack.push({ indent, node: parent[key] })
-    } else if (/^\{.*\}$/.test(rest)) {
-      const obj = {}
-      for (const pair of rest.slice(1, -1).split(',')) {
-        const i = pair.indexOf(':')
-        if (i > 0) obj[pair.slice(0, i).trim()] = scalar(pair.slice(i + 1))
-      }
-      parent[key] = obj
     } else parent[key] = scalar(rest)
   }
   return root
