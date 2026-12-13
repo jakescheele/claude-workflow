@@ -106,7 +106,8 @@ Show the full draft. Then list, in one short block:
 
 If the repo uses issues, also ask (AskUserQuestion, one question each, skip what step 2
 already settled): whether to turn on mockups for `/workflow:discuss` and the plan phase of
-`/workflow:implement` (with the token file you found), and which extra topics every discussion
+`/workflow:implement` (with the token file you found; with `app_check` on, it also turns on the
+mockup check, which compares the built screens with the chosen option), and which extra topics every discussion
 should cover (offer the ones step 2 found, for example database or deploy impact, as a
 multi-select). Both default to off and empty. If step 2 found a UI check script, ask whether to
 set `ui_check` (show the command and paths); it defaults to off. If it found a hold script or a

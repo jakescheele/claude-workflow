@@ -9,7 +9,7 @@ per repo by a small `.claude/workflow.md` file.
 | `/workflow:gh-issues` | Lists open issues grouped by priority, leaving out claimed and merged ones |
 | `/workflow:discuss <#issue or description>` | Talks an issue through without touching the repo, then posts a decision record on it that `/workflow:implement` follows |
 | `/workflow:implement <description or #issue>` | Links an issue, creates a worktree branch, plans with you (following the issue's decision record, if any, with optional layout mockups), implements after approval, runs verify and an optional UI check |
-| `/workflow:app-check [what] [ios\|android\|web]` | Starts the app the way the repo says (iOS Simulator, Android emulator or a browser), checks a changed screen by hand, saves screenshots, stops everything it started |
+| `/workflow:app-check [what] [ios\|android\|web]` | Starts the app the way the repo says (iOS Simulator, Android emulator or a browser), checks a changed screen by hand, saves screenshots, stops everything it started, and compares the screens with the plan's chosen mockup when there is one |
 | `/workflow:autopilot <#issue or description> [--no-approval]` | Takes one issue from plan to a reviewed, app-checked branch with nobody watching, publishes a review page, and merges on your approval. Off until a repo sets `autopilot.enabled` |
 | `/workflow:sim-queue [#pr ...]` | Runs the iOS and Android checks that remote autopilot runs left for this machine, one branch at a time, and reports on each PR. Off until a repo sets `sim_queue.enabled` |
 | `/workflow:commit` | Verified checkpoint commit and push on the current feature branch |

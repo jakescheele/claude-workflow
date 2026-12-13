@@ -188,6 +188,7 @@ const checks = [
   ['iOS', state.platforms?.ios],
   ['Android', state.platforms?.android],
   ['Web', state.platforms?.web],
+  ['Mockup check', state.mockup_check],
 ].filter(([, v]) => v && v !== 'n/a')
 
 // Which machine ran the app checks (app_check.by_host), e.g. "Checked on Mac: iOS, Web. Android not checked there."
