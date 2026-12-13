@@ -106,12 +106,14 @@ without breaking them. Each skill tags its steps with the same names in its text
 | `finish.cleanup` | Worktree, branches, plan file, `cleanup_paths` |
 
 **`/workflow:app-check`** (only when `app_check.platforms` is set; overrides and its own result
-block are in that skill's "Caller mode" section)
+block are in that skill's "Caller mode" section). A caller that passes `platforms` applies
+`app_check.by_host` itself, and keeps `n/a` (not meant for this change or machine) apart from
+`skipped` (meant to run, but couldn't) when it records or gates on the results.
 
 | Name | Step |
 | --- | --- |
 | `app.settings` | Load settings |
-| `app.decide` | Platforms, checklist, screenshot folder |
+| `app.decide` | Platforms (path match, then `app_check.by_host` for this machine), checklist, screenshot folder |
 | `app.start` | Prerequisites and start, per platform |
 | `app.panel` | Simulator panel or browser (skipped in caller mode unless asked) |
 | `app.check` | Drive the app, save screenshots |

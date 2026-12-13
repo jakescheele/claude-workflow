@@ -44,6 +44,7 @@ project-specific lines (for example the deploy steps a merge needs).
 - iOS: <passed | failed | skipped (reason)>. <What was checked, in one line.>
 - Android: <same>
 - Web: <same, or "not applicable">
+- Checked on: <host> (<platforms>). <Only when some platform applies but this machine doesn't check it: "Android not checked on mac.">
 
 ## Check these yourself
 - <Anything the run could not verify: a real device, push notifications, a camera or photo picker, a paid flow, timing that depends on the real date, a second user's view.>

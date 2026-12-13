@@ -42,6 +42,23 @@ keep in sync, where lessons go, discussion topics, remote session setup, meeting
 [`plugins/workflow/templates/workflow.md`](plugins/workflow/templates/workflow.md) for every
 key and its default.
 
+### Which machine checks which platform
+`app_check.by_host` lets each machine check only the platforms it is meant for, for example iOS
+on a Mac and Android on Windows:
+
+```yaml
+app_check:
+  platforms: [ios, android, web]
+  by_host: {mac: [ios, web], windows: [android, web]}
+```
+
+`/workflow:app-check`, `/workflow:autopilot` and `/workflow:sim-queue` find the machine with
+`uname -s` (Darwin is `mac`, Linux and WSL are `linux`, Git Bash or MSYS on Windows is
+`windows`). A platform the machine doesn't check reports `n/a (not checked on <host>)`, which is
+different from `skipped (<reason>)` (meant to run, but a prerequisite was missing). A machine
+with no key in `by_host`, or an empty `by_host`, checks every platform, as before. The Windows
+detection hasn't been tried on a Windows machine yet.
+
 ## Building on the skills
 `/workflow:autopilot` and `/workflow:sim-queue` are built this way, and so can a repo's own skill:
 another skill can run `/workflow:implement`, `/workflow:finish` and `/workflow:app-check` **in caller mode**: no dialogs,

@@ -190,6 +190,21 @@ const checks = [
   ['Web', state.platforms?.web],
 ].filter(([, v]) => v && v !== 'n/a')
 
+// Which machine ran the app checks (app_check.by_host), e.g. "Checked on Mac: iOS, Web. Android not checked there."
+const HOST_LABEL = { mac: 'Mac', windows: 'Windows', linux: 'Linux', unknown: 'an unknown machine' }
+const PLATFORM_LABEL = { ios: 'iOS', android: 'Android', web: 'Web' }
+const names = list => (Array.isArray(list) ? list : []).map(p => PLATFORM_LABEL[p] ?? String(p))
+const checkedOn = (() => {
+  const c = state.checkedOn
+  if (!c || typeof c !== 'object' || !c.host) return null
+  const host = HOST_LABEL[c.host] ?? String(c.host)
+  const here = names(c.platforms)
+  const notHere = names(c.notHere)
+  let text = `Checked on ${host}${here.length ? `: ${here.join(', ')}` : ' (no platforms)'}`
+  if (notHere.length) text += `. ${notHere.join(', ')} not checked there`
+  return `<span>${esc(text)}</span>`
+})()
+
 const { title, body } = markdown(summary)
 const updated = new Date(state.updatedAt ?? Date.now())
 const day = updated.toISOString().slice(0, 10)
@@ -288,7 +303,7 @@ footer { color: var(--fg-3); font-size: 12.5px; border-top: 1px solid var(--bord
     <div class="eyebrow">${esc(reviewLabel)}</div>
     <h1>${esc(title)}</h1>
     <div class="meta">
-      ${[issueLink, prLink, `<span>Branch <code>${esc(branch)}</code></span>`, `<span>Round ${state.round ? state.round + 1 : 1}</span>`, `<span>Updated ${day}</span>`].filter(Boolean).join('\n      ')}
+      ${[issueLink, prLink, `<span>Branch <code>${esc(branch)}</code></span>`, `<span>Round ${state.round ? state.round + 1 : 1}</span>`, `<span>Updated ${day}</span>`, checkedOn].filter(Boolean).join('\n      ')}
     </div>
     <div class="status">
       <span class="pill stage ${stageClass}">${esc(STAGE_LABEL[state.stage] ?? state.stage)}</span>
