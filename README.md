@@ -8,9 +8,9 @@ per repo by a small `.claude/workflow.md` file.
 | `/workflow:setup` | Writes this repo's `.claude/workflow.md` from what the repo already says about itself |
 | `/workflow:gh-issues` | Lists open issues grouped by priority, leaving out claimed and merged ones |
 | `/workflow:discuss <#issue or description>` | Talks an issue through without touching the repo, then posts a decision record on it that `/workflow:implement` follows |
-| `/workflow:implement <description or #issue>` | Links an issue, creates a worktree branch, plans with you (following the issue's decision record, if any), implements after approval |
+| `/workflow:implement <description or #issue>` | Links an issue, creates a worktree branch, plans with you (following the issue's decision record, if any, with optional layout mockups), implements after approval, runs verify and an optional UI check |
 | `/workflow:commit` | Verified checkpoint commit and push on the current feature branch |
-| `/workflow:finish` | Lessons sweep, verify, review, sync with base, PR, merge after confirmation, automatic cleanup once merged |
+| `/workflow:finish [--approved]` | Lessons sweep, verify, review, sync with base, PR, merge after confirmation (or after an approval you already gave, with `--approved`), automatic cleanup once merged |
 | `/workflow:release` | Changelog, PR from the base branch into the release branch, merge, close shipped issues, tag |
 | `/workflow:doc-audit` | Compares docs to code and walks you through each conflict |
 | `/workflow:log-meeting <fathom link>` | Turns a Fathom recording into a meeting note with personal details removed, then files the issues you approve |
@@ -32,23 +32,38 @@ Or let a repo recommend it: `/workflow:setup` offers to add the plugin to the re
 ## Per-repo settings
 
 Each repo has `.claude/workflow.md`: YAML settings (base and release branches, branch naming,
-verify commands, review, merge style, issue and priority labels, mockups) plus free-form sections
-(extra plan sections, release steps, docs to keep in sync, where lessons go, discussion topics,
-meeting notes folder). New features stay off until a repo's workflow.md turns them on. See
+verify commands, an optional UI check, review, merge style, issue and priority labels, mockups)
+plus free-form sections (extra plan sections, implement and finish hooks, release steps, docs to
+keep in sync, where lessons go, discussion topics, remote session setup, meeting notes folder). New features stay off until a repo's workflow.md turns them on. See
 [`plugins/workflow/templates/workflow.md`](plugins/workflow/templates/workflow.md) for every
 key and its default.
+
+## Building on the skills
+Another skill (for example a repo's own `/autopilot` that takes an issue from plan to merge
+unattended) can run `/workflow:implement` and `/workflow:finish` **in caller mode**: no dialogs,
+each stop returned as `blocked: <reason>`, and stable step names (`plan.approval`,
+`build.ui-check`, `finish.merge`, ...) to reference. See
+[`plugins/workflow/skills/_shared/caller-mode.md`](plugins/workflow/skills/_shared/caller-mode.md).
+
+Both skills also work in remote sessions (Claude Code on the web, phone or cloud, where
+`CLAUDE_CODE_REMOTE` is set): no worktree, the session branch is synced onto the base branch, and
+`gh api` REST calls stand in when `gh`'s GraphQL commands are refused. See
+[`plugins/workflow/skills/_shared/remote-sessions.md`](plugins/workflow/skills/_shared/remote-sessions.md).
 
 ## Rules the skills follow
 - The main checkout stays on the base branch. Every feature branch gets its own worktree.
 - Nothing is committed to a protected branch. Work lands through pull requests.
 - Hooks are never skipped (`--no-verify`).
-- Merging, tagging, closing issues and deleting worktrees or branches each need your confirmation.
+- Merging, tagging, closing issues and deleting worktrees or branches each need your confirmation
+  (`/workflow:finish --approved` carries an approval you gave earlier in the session, and only when
+  the branch hasn't changed and every check is clean).
 - Dev servers are never started by Claude; the command is printed for you.
 
 ## Changing the plugin
 Claude Code runs an installed copy from `~/.claude/plugins/cache/`, not a git checkout.
 1. Change the skill on a feature branch, bump `version` in
-   `plugins/workflow/.claude-plugin/plugin.json`, and merge it into `main` through a pull request.
+   `plugins/workflow/.claude-plugin/plugin.json` and in the plugin's entry in
+   `.claude-plugin/marketplace.json`, and merge it into `main` through a pull request.
 2. On each machine, pick up the new version:
    ```
    claude plugin marketplace update claude-workflow
