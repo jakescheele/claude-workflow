@@ -1,6 +1,6 @@
 ---
 name: app-check
-description: Check a changed screen by hand in the running app (iOS Simulator, Android emulator or a browser for web), using the project's own start command, then save screenshots and stop everything it started. Settings come from app_check and the "## App check" section of .claude/workflow.md. Use when asked to test, try or look at a change in the app, or after a UI change the automated UI check doesn't cover.
+description: Check a changed screen by hand in the running app (iOS Simulator, Android emulator or a browser for web), using the project's own start command, then save screenshots, stop everything it started and, when the plan has a chosen mockup, compare the screens with it. Settings come from app_check and the "## App check" section of .claude/workflow.md. Use when asked to test, try or look at a change in the app, or after a UI change the automated UI check doesn't cover.
 argument-hint: "[what to check] [ios|android|web]"
 ---
 
@@ -45,7 +45,8 @@ automated flow. Both may use the same runner.
 1. `ROOT=$(git rev-parse --show-toplevel)`; `MAIN_ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")`.
 2. Read `.claude/workflow.md` from `$ROOT`, falling back to `$MAIN_ROOT`. No file: STOP, "This
    repo has no `.claude/workflow.md`. Run `/workflow:setup` first."
-3. From the frontmatter: `base_branch`, `dev_server`, and `app_check` (defaults below). From the
+3. From the frontmatter: `base_branch`, `dev_server`, `app_check` (defaults below) and
+   `mockups` (`enabled`, `frame`; only for step 7). From the
    body: `## App check` (project notes: sign-in users, deep link format, how to reach screens,
    data queries, known quirks, extra cleanup checks). Read `$MAIN_ROOT/CLAUDE.md`; its rules
    apply.
@@ -133,6 +134,11 @@ base for a relative path) and `<run>` (the time this skill started, `YYYYMMDD-HH
 4. **What to check:** from the request, the issue, the plan's test notes (`.claude/plans/...`),
    or the diff. Write a short checklist: the screens the change touches and, for each, the
    states below (step 4). Keep it; the report follows it.
+   **Mockup checklist.** When `mockups.enabled` is true and the plan's `### Mockups` has a
+   `Chosen:` option and a `Checklist:` (or the caller passes `mockup_checklist`), add one item
+   per checklist frame: the screen in the frame's state (`01 event-detail`, `02
+   event-detail-empty`), to be saved as a screenshot on every platform checked. Step 7 compares
+   them with the mockup. Otherwise step 7 is `n/a`.
 5. **Screenshot folder:** the caller's folder, else `app_check.shots`, else
    `$ROOT/.claude/app-check/<run>/`. Create it. It must be inside the session's folders so the user can open
    the files, never the scratchpad or `/tmp`. Check it is git-ignored (`git check-ignore -q
@@ -240,6 +246,9 @@ moment it is on screen, named `<platform>-<nn>-<slug>.png` in the order to look 
   In a remote session, use the project's Playwright (`npx playwright screenshot --viewport-size
   1280,1600 <url> <file>`, then `390,844`) only if it is already installed; otherwise skip the
   files and say so. Pages behind a sign-in can't be shot this way: list them under "not checked".
+- For each mockup checklist frame (step 1.4), save one shot of that screen in that state with
+  the frame's slug in its name (`ios-03-event-detail-empty.png`); for web, a phone frame needs
+  the `-mobile` shot and a desktop frame the `-desktop` one. These count towards `max_shots`.
 - Keep at most `max_shots` per platform (2-4 per changed screen). Skip the start screen unless
   the change is there. Delete the extra shots you took.
 - Shrink them afterwards: `sips -Z 1200 "<shots>"/*.png` (macOS; skip elsewhere).
@@ -267,17 +276,47 @@ For each platform you started:
    your run demonstrably created, as `## App check` describes, and only a process whose command
    matches what you started. Otherwise report it and leave it.
 
-## 7. Report
+## 7. Compare with the mockup (`app.mockup-check`)
+
+Runs once, after every platform has stopped, on the saved screenshots. Only when `mockups.enabled`
+is true and the plan (or the caller) gives a chosen option and its checklist; otherwise the
+result is `n/a (no mockup checklist)` (or `n/a (mockups off)`), and nothing else here runs.
+
+Follow [`../_shared/mockups.md`](../_shared/mockups.md) section 7:
+1. Find the mockup PNGs `mockup-<nn>-<slug>.png` in the screenshot folder. Missing: export them
+   there from the plan's mockup page as its section 6 says (`<out>` = the screenshot folder).
+   These files don't count towards `max_shots`.
+2. For each frame and each platform that was checked (`passed` or `failed`; not `skipped`, and
+   not `n/a`, which includes the platforms `by_host` leaves to another machine), read
+   the mockup PNG and that platform's matching shot together and mark each checklist line
+   `matches`, `moved: <where>` or `missing`, plus `extra: <element>` lines. A platform with no
+   matching shot (the screen couldn't be reached, the run failed before it): its lines are
+   `missing`, and say why.
+3. Write `<shots>/mockup-check.md` in the format section 7 shows.
+4. **A failure** follows step 4's bug rules: with `fix: allowed` (the default), fix the build to
+   match, rerun `verify`, start that platform again (step 2), retake the shot (step 4), stop it
+   (step 6) and compare again; two attempts at most, then the result stays `failed`. With `fix:
+   report`, change nothing and report the failing lines. Never edit the checklist to make it
+   pass. If the mockup can't be built as drawn, say so and ask (caller mode: `blocked`).
+
+One result line:
+
+```
+Mockup check: passed | failed (<n> of <m> lines: <first failing line>) | skipped (<reason>) | n/a (<reason>)
+```
+
+## 8. Report
 
 Tell the user:
 - what you checked and what you saw at each step, with the key values (dates, labels, counts);
 - anything that looked wrong, and whether you fixed it;
 - what you did not check (a control you didn't press, a platform skipped and why, a real device).
 
-One line per platform:
+One line per platform, then the mockup check line (step 7) with its failing lines, if any:
 
 ```
 App check (ios): passed | failed (<what>) | skipped (<reason>) | n/a (<reason>)
+Mockup check: passed | failed (<n> of <m> lines: <first failing line>) | skipped (<reason>) | n/a (<reason>)
 ```
 
 When `by_host` is set, add one line first: `Checked on <host>: <platforms>` (for example
@@ -305,13 +344,15 @@ run this skill without dialogs, as `_shared/caller-mode.md` describes, by saying
 | `max_shots: <n>`, `per_screen: <a-b>` | Screenshot caps |
 | `fix: report` | Report bugs, change nothing (see step 4) |
 | `fix: allowed` | Default: fix, rerun `verify`, recheck, two attempts at most |
+| `mockup_checklist: <text or file>` | The chosen option's checklist (mockups.md section 5), instead of the plan's |
+| `mockup_page: <url>` | The mockup page to export missing `mockup-*` PNGs from, instead of the plan's |
 
 In caller mode: no `AskUserQuestion` (a question becomes `status: blocked` with the reason), no
 panel unless the caller asks, no `SendUserFile`, and a run that times out mid-check is started
 again and the check continues. Every safety rule above still applies.
 
 **Step names** (for "after `app.stop` of ios, before `app.start` of android ..."): `app.settings`,
-`app.decide`, `app.start`, `app.panel`, `app.check`, `app.stop`, `app.report`.
+`app.decide`, `app.start`, `app.panel`, `app.check`, `app.stop`, `app.mockup-check`, `app.report`.
 
 **Result**, one block per run:
 
@@ -326,9 +367,11 @@ web: passed | failed (<what>) | skipped (<reason>) | n/a (<reason>)
 shots: <folder>: <file>, <file>, ...
 bugs: <platform>: <one line> (steps, expected, saw, log errors, shot file), or none
 fixed: <short sha> <subject>, or none
+mockup_check: passed | failed (<n> of <m> lines: <first failing line>) | skipped (<reason>) | n/a (<reason>)
+mockup_result: <shots>/mockup-check.md, or none
 cleanup: clean | <what was left>
 ```
 
-Each platform line starts with exactly one of those four words, so a caller can store it as is.
-Leave out platforms the repo doesn't configure. `host` is the machine name from step 1.3
-(`remote` in a remote session), also when `by_host` is unset.
+Each platform line and the `mockup_check` line start with exactly one of those four words, so a
+caller can store them as is. Leave out platforms the repo doesn't configure. `host` is the
+machine name from step 1.3 (`remote` in a remote session), also when `by_host` is unset.

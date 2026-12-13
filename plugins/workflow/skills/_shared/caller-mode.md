@@ -78,7 +78,7 @@ without breaking them. Each skill tags its steps with the same names in its text
 | `plan.mockups` | Mockups (only when `mockups.enabled`) |
 | `plan.write` | Write the plan file |
 | `plan.approval` | The approval dialog (`needs-approval` in caller mode) |
-| `plan.record-choice` | Record the chosen mockup |
+| `plan.record-choice` | Record the chosen mockup and its checklist |
 | `build.gate` | Phase 3 gate and claim (when `claim_when: after_plan`) |
 | `build.implement` | Implement the plan |
 | `build.verify` | Run `verify` |
@@ -118,6 +118,7 @@ block are in that skill's "Caller mode" section). A caller that passes `platform
 | `app.panel` | Simulator panel or browser (skipped in caller mode unless asked) |
 | `app.check` | Drive the app, save screenshots |
 | `app.stop` | End the run and confirm the cleanup, per platform |
+| `app.mockup-check` | Compare the screenshots with the chosen mockup (only with `mockups.enabled` and a plan checklist) |
 | `app.report` | Report and result block |
 
 A caller may insert its own work between two named steps (for example "after `finish.merge`,
@@ -142,6 +143,7 @@ plan: <plan file path>
 issue: #<N>
 decision_record: <comment url, or none>
 mockups: <artifact url> chosen <letter>, or none (<reason>)
+mockup_checklist: <nn> <slug>: <line>; <nn> <slug>: <line>; ... (after plan.record-choice, when there are mockups)
 verify: passed | failed (<command>)
 ui_check: passed | failed (<what>) | skipped (<reason>) | off
 checkpoint: <short sha> <subject>, or none

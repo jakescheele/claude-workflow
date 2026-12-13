@@ -4,7 +4,8 @@ A decision that changes what the user sees can come with **mockups**: one privat
 page showing 2 or 3 options for the changed screens, drawn in the app's real theme, so the
 user picks one before anything is built. `/workflow:discuss` makes them while talking a
 decision through (its Phase 3 step 4), and `/workflow:implement` makes them in its plan phase
-(`plan.mockups`) when no decision record already settled the layout. This file says how.
+(`plan.mockups`) when no decision record already settled the layout, and `/workflow:app-check`
+compares the built screens with the chosen option (`app.mockup-check`). This file says how.
 
 > Plain reference file, not an invocable skill.
 
@@ -143,7 +144,31 @@ No separate issue comment from discuss: the decision record is the comment.
 | Plan file, `### Mockups` | The page link, one line per option (`A: <name>`, `(Recommended)` on one), and `Chosen: <letter>: <name>`. Built without approval by a caller: `Chosen: <letter> (recommended, built without approval)`. Reused from a decision record: `Chosen: <letter>: <name> (from the decision record)`. |
 | Plan file, `### Key Decisions` | `Built mockup <X> (<name>) over <the others>, because <the user picked it, or the reason>`. `/workflow:finish` copies Key Decisions into the PR, so the choice outlives the plan file. |
 | The issue | One short comment: `Mockup <X> (<name>) chosen for the build: <url>`. Not a decision record, so no marker. Skip it when there is no issue, or when the choice came from the decision record (it is already there). |
-| Caller state | In caller mode, the `mockups:` line of the result block. The caller stores it where it likes. |
+| Plan file, `### Mockups`, `Checklist:` | The chosen option's checklist (below). |
+| Caller state | In caller mode, the `mockups:` and `mockup_checklist:` lines of the result block. The caller stores them where it likes. |
+
+**The checklist.** Right after recording the choice, write a short checklist from the chosen
+option as drawn (read its frames in `mockups.html`, or the page with `read_artifact`), so the
+built screens can be compared with it later (section 7). One line per element a user would
+notice, grouped by frame, each saying what it is and where it sits relative to its neighbours:
+
+```markdown
+- Checklist:
+  - 01 event-detail: attendee count under the event title
+  - 01 event-detail: Going button full width below the poster
+  - 02 event-detail-empty: empty state shows the ticket icon and one line of text
+```
+
+- `<nn> <slug>` is the frame, numbered and named as its PNG would be (`mockup-<nn>-<slug>.png`,
+  section 6), one frame per screen or state the option draws.
+- 3 to 8 lines per frame. Structure only: what is there, in what order, in which state. No
+  colours, sizes, spacing or sample text (`"Sat 14 Jun"`), which the check allows to differ.
+- Leave out the surrounding layout the change doesn't touch (header, tab bar), unless the
+  option moves or hides it.
+- The user picked the option with a change ("B, but with the count in bold"): the checklist
+  describes the option with that change. A later fix round that changes the layout on the
+  user's request (or picks another option) rewrites the lines it changes, the same way.
+- A single `As spec'd` or `As decided` option gets a checklist too.
 
 **Building it.** `/workflow:implement` builds the chosen option and draws no new mockups. If
 building shows the option can't work as drawn (a platform limit, a missing field), don't
@@ -157,7 +182,8 @@ record, listed under Key Decisions like any other.
 
 For callers that show the mockup next to the finished screens (a review page, a PR comment).
 `/workflow:discuss` and `/workflow:implement` never do this themselves; a caller asks for it
-after `plan.record-choice`, into a folder it names (`<out>`). One file per frame:
+after `plan.record-choice`, into a folder it names (`<out>`). `/workflow:app-check` exports
+them into its screenshot folder when its mockup check (section 7) finds them missing. One file per frame:
 `mockup-01-<slug>.png`, `mockup-02-<slug>.png`.
 
 Frame size `<w>,<h>` comes from `mockups.frame` (phone `390,844`, tablet `820,1180`, desktop
@@ -175,3 +201,73 @@ Frame size `<w>,<h>` comes from `mockups.frame` (phone `390,844`, tablet `820,11
 - **The HTML file is gone** (another session, another machine): read the page with the
   artifacts server's `read_artifact` (the URL from the plan's `### Mockups`), save it as
   `<out>/mockups.html`, then run the command above.
+
+---
+
+## 7. Check the build against the mockup
+
+After the app check, compare each built screen with the chosen option, so a build that drifted
+from what the user picked is caught before review. `/workflow:app-check` runs it as its
+`app.mockup-check` step. It is structural, not a pixel diff.
+
+**When it runs.** Only when `mockups.enabled` is true, the plan's `### Mockups` has a `Chosen:`
+option and a `Checklist:`, and at least one platform was checked. Otherwise the result is
+`n/a (<reason>)`: no mockups in the plan, `mockups.enabled` off, or no platform checked.
+
+**What it needs.**
+- The mockup PNGs, `mockup-<nn>-<slug>.png`, one per checklist frame. A caller (autopilot, the
+  sim queue) exports them before the app check; when they are missing, export them into the
+  screenshot folder as section 6 says. No PNG can be made (no Chrome or Playwright, the page
+  can't be read): `skipped (<reason>)`.
+- For each frame and each checked platform, a screenshot of the same screen **in the same state**
+  as the frame (the empty state for an empty-state frame), at a width that matches
+  `mockups.frame`: the simulator or emulator screen for phone and tablet frames, and for web the
+  `-mobile` shot (390 wide) for a phone frame, the `-desktop` shot for a desktop frame. The app
+  check takes these as part of its checklist; the mockup check names which file it compared.
+
+**How.** For each frame, per platform, look at the mockup PNG and the matching screenshot
+together (read both image files) and mark every checklist line of that frame:
+
+| Mark | Meaning |
+| --- | --- |
+| `matches` | The element is there, in the same place relative to its neighbours, in the drawn state |
+| `moved: <where>` | It is there but in another place or order ("above the poster", "in the header instead") |
+| `missing` | It isn't on the screen, or the screen is in a different state than the frame shows (a list instead of the empty state) |
+
+Then add one `extra: <element>` line for each element the build shows in the changed area that
+the mockup doesn't (a new button, a second badge, a banner). Elements the mockup left out on
+purpose because they were already there (the header, the tab bar) are not extra.
+
+**Allowed, never a failure:** spacing and alignment within a few points, font rendering and
+weight, colours from the app's theme (light or dark, hover and pressed states), real data in
+place of sample text (other names, dates, counts, a longer title that wraps), status bar and
+safe-area differences, platform-native controls standing in for the drawn ones (an iOS switch
+for a drawn toggle), and icons from the app's set that look a little different.
+
+**Result, per platform:** `passed` when every line `matches` and there is no `extra`;
+`failed (<n> of <m> lines: <first failing line>)` otherwise; `skipped (<reason>)`; `n/a
+(<reason>)`. The overall result is `failed` if any platform failed, else `passed` if any passed,
+else `skipped` or `n/a`.
+
+**Write the result** to `mockup-check.md` in the screenshot folder, one block per frame, ready
+to paste into a review packet (the autopilot packet template uses it as is):
+
+```markdown
+### 01 event-detail: mockup B, passed on iOS, failed on Android
+
+| Checklist (mockup B) | iOS | Android |
+| --- | --- | --- |
+| Attendee count under the event title | matches | matches |
+| Going button full width below the poster | matches | moved: above the poster |
+| Extra: share icon in the header |  | extra |
+
+Compared `mockup-01-event-detail.png` with `ios-02-event-detail.png` and `android-02-event-detail.png`.
+```
+
+**A failure is a bug in the build.** Fix it the way the app check fixes bugs (end the run, fix,
+verify, start again, check the screen again and compare again; two attempts at most), unless the
+caller said `fix: report`. Never fix it by rewriting the checklist: only the user can change
+what was chosen. When the mockup itself can't be built as drawn (a platform limit, a missing
+field), that is not a fix: say so and ask (in caller mode, `blocked`), as section 5 "Building
+it" says.
+

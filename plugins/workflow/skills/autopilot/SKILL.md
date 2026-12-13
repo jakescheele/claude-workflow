@@ -115,7 +115,7 @@ The session may run with nobody watching. So:
 
 | File | What |
 | --- | --- |
-| `state.json` | `stage`, `needsYou`, `blockedReason`, `issue`, `title`, `branch`, `worktree`, `sessionId`, `cloudSessionId`, `cloudSessionName`, `autoApprove`, `round`, `smoke`, `platforms.{ios,android,web}`, `checkedOn.{host,platforms,notHere}`, `pr`, `mockups.{url,chosen,options}`, `review.{url,files,renderedAt}`, `history`, timestamps |
+| `state.json` | `stage`, `needsYou`, `blockedReason`, `issue`, `title`, `branch`, `worktree`, `sessionId`, `cloudSessionId`, `cloudSessionName`, `autoApprove`, `round`, `smoke`, `platforms.{ios,android,web}`, `checkedOn.{host,platforms,notHere}`, `mockup_check`, `pr`, `mockups.{url,chosen,options,checklist}`, `review.{url,files,renderedAt}`, `history`, timestamps |
 | `plan.md` | Copy of the plan, refreshed whenever the plan changes |
 | `summary.md` | The review packet, from [`packet-template.md`](packet-template.md) |
 | `shots/` | Screenshots, `<platform>-<nn>-<slug>.png`, and the chosen mockup as `mockup-<nn>-<slug>.png` |
@@ -130,6 +130,8 @@ Commands:
 <state> set smoke skipped
 <state> set pr '{"number": 881, "url": "https://github.com/..."}'
 <state> set mockups '{"url": "https://claude.ai/...", "chosen": "b", "options": ["a", "b", "c"]}'
+<state> set mockups.checklist '["01 event-detail: attendee count under the event title", "..."]'
+<state> set mockup_check passed          # passed | failed | skipped | n/a | pending
 <state> show
 <state> sync-pr                           # copy state + summary.md into the PR's state comment
 <state> pull-pr <number>                  # the reverse, used by /workflow:sim-queue and new sessions
@@ -137,7 +139,11 @@ Commands:
 
 `needsYou` is set for you (`awaiting-approval`, `ready-for-review`, `blocked`). `stage fixing`
 adds one to `round`. `smoke` holds the UI check's result (`ui_check`); `n/a` when the repo has
-none. The folder must be git-ignored; `/workflow:finish` removes it after the merge when
+none. `mockup_check` holds the mockup check's result (Phase 4): `n/a` from `init`, `pending` once
+a mockup is chosen, then the first word of `app.mockup-check`'s line. A gate that needs the
+build to match the mockup reads it: only `passed` and `n/a` count as clean.
+
+The folder must be git-ignored; `/workflow:finish` removes it after the merge when
 `cleanup_paths` lists it (`<state_dir>/<worktree name>`).
 
 Once the run has a PR, `sync-pr` mirrors the state and `summary.md` into one PR comment (marker
@@ -225,9 +231,10 @@ approval):
 **The user's reply:**
 - Approves: `<state> stage building`, then run `build.*` with the outcome (`approved`, or
   `approved with mockup <letter>`). With mockups, `plan.record-choice` records the choice
-  (mockups.md section 5); also `<state> set mockups.chosen <letter>`, refresh `plan.md`, and
-  export the chosen option's PNG into `<packet>/shots/` (mockups.md section 6, `<out>` =
-  `<packet>/shots`). Do the same when `--no-approval` builds the recommended option. Then run
+  (mockups.md section 5) and writes its checklist; also `<state> set mockups.chosen <letter>`,
+  `<state> set mockups.checklist '<the checklist lines as a JSON array>'`, `<state> set
+  mockup_check pending`, refresh `plan.md`, and export the chosen option's PNGs into
+  `<packet>/shots/` (mockups.md section 6, `<out>` = `<packet>/shots`, one per checklist frame). Do the same when `--no-approval` builds the recommended option. Then run
   the `## Implement steps` marked `(after approval)`.
 - Asks for changes or answers questions: rework the plan (caller mode: run `plan.write` again
   with the change), refresh `plan.md` in the packet, and ask again.
@@ -279,6 +286,7 @@ For the platforms that apply, follow `/workflow:app-check` in caller mode with:
 | `shots` | `<packet>/shots` |
 | `per_screen`, `max_shots` | `2-4`, `6` |
 | `fix` | `allowed` |
+| `mockup_checklist` | `mockups.checklist` from the state (only when `mockups.enabled` and a mockup was chosen) |
 
 Its rules all apply (one platform run at a time, stop what it started, install nothing). On
 top of them:
@@ -295,11 +303,33 @@ top of them:
   from `skipped` (meant to run here, but a prerequisite was missing): only `skipped` means the
   check is unfinished.
 
+**Mockup check** (`app.mockup-check`, after the last platform stops). It runs when the state has
+`mockups.chosen` and `mockups.checklist`; otherwise `<state> set mockup_check n/a`. It compares
+each `mockup-*` PNG in `<packet>/shots/` with the matching platform shots and writes
+`<packet>/shots/mockup-check.md` (mockups.md section 7). Record the first word of its line:
+`<state> set mockup_check <passed|failed|skipped|n/a>`.
+- **A failure is a bug found in the app check:** fix the build to match (app-check's fix rules,
+  then `fix-round` steps 3 and 4 as above), recheck the platforms the fix touches and compare
+  again. Two attempts at most.
+- **Still failing after two attempts:** `<state> set mockup_check failed`, write the packet and
+  render the page (Phase 5 steps 1 and 3, so both images are on disk side by side), then `<state>
+  stage blocked "Build doesn't match mockup <letter>: <n> of <m> lines"`. The final message lists
+  the failing lines (`<frame>: <line>: <mark> on <platform>`), links the mockup PNG and the
+  screenshot for each failing frame (markdown links, paths relative to the session's working
+  directory; also send them with `SendUserFile` when it is available), and ends with `Fix it to
+  match, keep the build as it is, or pick another option?` "Keep it as built" rewrites the
+  failing checklist lines to the build (`plan.record-choice`, Key Decisions: `Departs from
+  mockup <letter>: <what>, because you kept the build`), then `<state> set mockup_check passed`
+  and Phase 5.
+- **Skipped** (no PNG could be made, no platform reached the screen): say so under "Check these
+  yourself".
+
 ## Phase 5: Review packet
 
 1. Write `<packet>/summary.md` from [`packet-template.md`](packet-template.md). Write it for
    the product owner: what changes in the app, not in the code. "Try it yourself" is `cd
-   <worktree> && <dev_server>`.
+   <worktree> && <dev_server>`. When `<packet>/shots/mockup-check.md` exists, put each of its
+   frame blocks under the screen it belongs to, as the template's "Mockup check" part shows.
 2. `<state> stage ready-for-review` (before rendering, so the page shows it).
 3. **Render the review page:** `<render>`. It writes `<worktree>/<review_dir>/review.html` with
    a copy of the shots (inside the worktree, because the artifacts tools only publish files
@@ -327,7 +357,7 @@ top of them:
 
 The final message of the turn, short:
 - The "What changes in the app" bullets.
-- One line per platform result, and the UI check line.
+- One line per platform result, the UI check line, and the mockup check line (when not `n/a`).
 - "Not done or risky" items, if any.
 - The review page link, or the packet path (`<packet>/summary.md`) if there is no page.
 - On its own last line: `Approve and finish, or request changes?`
@@ -339,13 +369,16 @@ Note the commit the user reviews (`git rev-parse HEAD`); Phase 7 passes it to fi
 When the user asks for changes (in this session, or a board sends them):
 
 1. `<state> stage fixing`. If the user asks for a different mockup option, `fix-round` step 2
-   records it (`plan.record-choice`); also `<state> set mockups.chosen <letter>` and replace the
-   `mockup-*` PNG before building it.
+   records it and its checklist (`plan.record-choice`); also `<state> set mockups.chosen
+   <letter>`, `<state> set mockups.checklist ...`, `<state> set mockup_check pending`, and
+   replace the `mockup-*` PNGs before building it. A requested layout change that departs from
+   the chosen option rewrites the checklist lines it changes, the same way.
 2. Make the changes and follow `fix-round` in caller mode (base drift check, `build.verify`,
    `build.ui-check` with the env prefix, `build.checkpoint`). A drift that changes the same
    logic comes back `blocked`.
 3. Re-run Phase 4 for the screens and platforms the fix touches only. Replace their
-   screenshots; keep the others.
+   screenshots; keep the others. Run the mockup check again whenever a fix touched a screen that
+   has a mockup frame, or the checklist changed.
 4. Update `summary.md`: refresh every section the fix changed, and fill in "Changes since the
    last round" (the page shows the round number from the state file).
 5. Back to `ready-for-review`, re-render and republish the page (Phase 5 steps 2-6, same page),
@@ -403,6 +436,9 @@ queue is on (it runs it), else `skipped`.
 `/workflow:sim-queue` applies it for the machine it runs on, and records `checkedOn`.
 - **Web:** checked here only when `app_check.remote` is `web` (app-check runs it with
   Playwright); otherwise `skipped (remote session)`.
+- **Mockup check:** runs here only on the web shots this session took (Playwright exports the
+  mockup PNGs). When the branch goes to the sim queue, the queue runs it for every platform it
+  checks and its result replaces `mockup_check`.
 - **No ios or android path changed:** set both to `n/a` and go on to Phase 5 here.
 - **App code changed and `sim_queue.enabled` is false:** set ios and android to `skipped
   (remote session)`, list them under "Check these yourself", and go on to Phase 5.
@@ -415,7 +451,9 @@ queue is on (it runs it), else `skipped`.
      test notes` section just before "Try it yourself": the plan's "What to check in the app"
      as a list, the sign-in user, and any data to seed or deep link to open (from `## App
      check`). `/workflow:sim-queue` checks exactly this list and deletes the section when it
-     fills in the results.
+     fills in the results. With a mockup checklist, the queue also runs the mockup check (from
+     `mockups.checklist` in the state) for the platforms it checks; leave `mockup_check` at
+     `pending` here.
   3. Labels: add `sim_queue.labels.needed` to the PR (create the four `sim_queue.labels` with
      `sim_queue.label_colors` if missing). When `sim_queue.waiting_label` is set, swap the
      issue's `issues.claim_label` for it.
@@ -435,10 +473,13 @@ a message from the queue's session, or the user says it ran):
    final message (the review page link comes from the state). Don't render or publish the page
    again: the queue did.
 3. **Failed:** `<state> stage fixing`, then Phase 6 from its step 2, using the failure details
-   in the queue's comment (what failed, on which platform, the steps and the log errors). After
+   in the queue's comment (what failed, on which platform, the steps and the log errors, or the
+   mockup checklist lines that don't match). After
    verify passes, push, and hand back to the queue (step 3 above, with the PR's `failed` label
    swapped for `needed`), then steps 4-6. After two failed rounds on the same problem, `<state>
-   stage blocked "<one line>"`, sync, and ask the user.
+   stage blocked "<one line>"`, sync, and ask the user. For a mockup check that still fails, the
+   stop's message and options are Phase 4's ("Still failing after two attempts"), with the
+   review page link standing in for the image files.
 
 **Phase 5, when the run gets here itself** (no app change, the sim queue off, or a fix round
 that touched no ios or android path): render and publish as usual, then `<state> set review.url

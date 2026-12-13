@@ -36,11 +36,22 @@ project-specific lines (for example the deploy steps a merge needs).
 
 <Repeat per screen. Web screenshots get their own table (desktop | mobile). Leave out a column for a platform that was skipped or isn't configured. The Mockup column only when the plan had mockups: the chosen option (`mockup-*` shot), so the page shows it next to the result.>
 
-<When the plan had mockups, end this section with one line: `Mockups: [open the page](<url>) (chose <letter>: <name>).` Say plainly here where the build differs from the mockup, and why.>
+**Mockup check (<letter>): <passed | failed | skipped (reason)>**
+
+| Checklist (mockup <letter>) | iOS | Android |
+| --- | --- | --- |
+| <Attendee count under the event title> | matches | matches |
+| <Going button full width below the poster> | matches | moved: above the poster |
+| Extra: <share icon in the header> |  | extra |
+
+<The Mockup check part only when the plan had mockups and the run checked this screen: the frame's block from `shots/mockup-check.md` (mockups.md section 7), with its heading dropped since the screen already has one. One row per checklist line, one column per platform compared. Leave it out for a screen with no mockup frame.>
+
+<When the plan had mockups, end this section with one line: `Mockups: [open the page](<url>) (chose <letter>: <name>).` Say plainly here where the build differs from the mockup, and why (for example a checklist line the user chose to keep as built).>
 
 ## How it was tested
 - Verify (<the verify commands, in a few words>): <passed | failed: ...>
 - UI check: <passed | failed | skipped (reason)>   (only when ui_check.command is set)
+- Mockup check: <passed | failed: <n> of <m> lines | skipped (reason)>   (only when the plan had mockups)
 - iOS: <passed | failed | skipped (reason)>. <What was checked, in one line.>
 - Android: <same>
 - Web: <same, or "not applicable">

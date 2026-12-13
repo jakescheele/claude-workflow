@@ -133,14 +133,14 @@ Write the plan to `$MAIN_ROOT/.claude/plans/<worktree name>.md` (create parent f
 <in caller mode: one ### section per extra section the caller names, filled in or "None">
 ### Conflict Risk      (recent base commits, open PRs, other worktrees on the same files, or "None found")
 ### Docs Impact        (which docs need updating, or "None")
-### Mockups            (only when mockups.enabled is true or the decision record has a ### Mockups: "None (<reason>)", or the page link, one line per option with "(Recommended)" on one, and "Chosen: <filled in at approval>")
+### Mockups            (only when mockups.enabled is true or the decision record has a ### Mockups: "None (<reason>)", or the page link, one line per option with "(Recommended)" on one, "Chosen: <filled in at approval>", and "Checklist: <filled in at approval>")
 ### Key Decisions     (chose X over Y, because Z. With a decision record: "Follows the decision record of YYYY-MM-DD", then one "Departs from the decision record: ..." line per departure, or "No departures", then its open questions)
 ### Implementation Order
 ```
 
 **STOP and wait for explicit approval before writing any code** (`plan.approval`). Use `AskUserQuestion`: "Does this plan look good? Any changes before I implement?" Put the full plan, kept terse, in the `preview` of every option, titled `Plan: <branch> (issue #N)`. Options: `Approve (Recommended)`, up to two scope variants if there is a real choice (each with its own preview), and `Revise the plan`. On revise, update the plan file and ask again.
 
-**When the plan has mockup options**, the dialog is also the mockup choice: the link goes in the question and there is one `Approve with <letter>: <name>` option per mockup, recommended first, as [`../_shared/mockups.md`](../_shared/mockups.md) section 4 says. After approval, record the choice (`plan.record-choice`, its section 5): `Chosen:` in the plan file, the `Built mockup ...` line under Key Decisions, and the one-line issue comment.
+**When the plan has mockup options**, the dialog is also the mockup choice: the link goes in the question and there is one `Approve with <letter>: <name>` option per mockup, recommended first, as [`../_shared/mockups.md`](../_shared/mockups.md) section 4 says. After approval, record the choice (`plan.record-choice`, its section 5): `Chosen:` and the chosen option's `Checklist:` in the plan file, the `Built mockup ...` line under Key Decisions, and the one-line issue comment. The checklist is what `/workflow:app-check` compares the built screens with (`app.mockup-check`).
 
 After approval (and the recorded choice), run each `## Implement steps` bullet marked `(after approval)`.
 
@@ -164,14 +164,14 @@ After approval (and the recorded choice), run each `## Implement steps` bullet m
    - Push: first time `git push -u origin <branch>`, then `git push`. If push fails, warn and keep going.
    - Report one line: `Checkpoint: <short sha> <subject>`.
    - Then run each `## Implement steps` bullet marked `(after checkpoint)`.
-6. **Report** (`build.report`) what was created and changed, doc updates, verify results, the UI check line (when `ui_check.command` is set), the chosen mockup (when there was one), and anything left open. When `app_check.platforms` is set and the branch changes a path one of its platforms covers, end with one line suggesting `/workflow:app-check` to look at the change in the running app (caller mode: leave it to the caller). Re-print the dev server command (Phase 1 step 8 format) if one is configured, except in a remote session or caller mode.
+6. **Report** (`build.report`) what was created and changed, doc updates, verify results, the UI check line (when `ui_check.command` is set), the chosen mockup (when there was one), and anything left open. When `app_check.platforms` is set and the branch changes a path one of its platforms covers, end with one line suggesting `/workflow:app-check` to look at the change in the running app (caller mode: leave it to the caller); when the plan has a mockup checklist, say that the app check also compares the screens with the chosen mockup. Re-print the dev server command (Phase 1 step 8 format) if one is configured, except in a remote session or caller mode.
 
 ## Follow-ups (`fix-round`)
 
 Change requests after implementation happen in the same worktree, one round at a time:
 
 1. **Base drift.** `git fetch origin <base>`. Get this branch's files (`git diff --name-only origin/<base>...HEAD` plus `git diff --name-only HEAD`) and run `git log --oneline HEAD..origin/<base> -- <those files>` (skip when the branch has no changes yet). If base has new commits on those files, say so in one line (commits and files). Don't merge now; `/workflow:finish` merges base. If a commit changes the same logic this round is editing, ask before continuing.
-2. If the user asks for a different mockup option, record the new choice first (`plan.record-choice`: plan, Key Decisions, a new issue comment), then build it.
+2. If the user asks for a different mockup option, record the new choice first (`plan.record-choice`: plan, checklist, Key Decisions, a new issue comment), then build it. A requested layout change that departs from the chosen option rewrites the checklist lines it changes (mockups.md section 5).
 3. Make the changes, then `build.verify`, then `build.ui-check` for the files this round changed.
 4. `build.checkpoint` (offered again with `ask`), then a short `build.report`.
 

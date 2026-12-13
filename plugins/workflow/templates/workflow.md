@@ -118,9 +118,10 @@ issues:
 
 # Mockups: private Artifact pages with 2-3 layout options, drawn in the app's theme. /workflow:discuss
 # draws them for layout decisions; /workflow:implement draws them in the plan for layout changes and
-# asks you to pick one in the plan approval.
+# asks you to pick one in the plan approval, then writes a checklist from the chosen option. With
+# app_check on, /workflow:app-check (and autopilot, the sim queue) compares the built screens with it.
 mockups:
-  enabled: false              # true turns them on in both skills
+  enabled: false              # true turns them on in discuss and implement, and the mockup check in app-check
   tokens: ""                  # file with the theme tokens the page copies (CSS variables, a theme object), e.g. src/styles/theme.css
   frame: phone                # phone (390 x 844) | tablet (820 x 1180) | desktop (1440 x 900)
 

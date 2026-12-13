@@ -105,7 +105,8 @@ function stateCommentBody(state, summary) {
   const lines = [
     `**Autopilot:** ${state.stage}${state.blockedReason ? ` (${state.blockedReason})` : ''}, round ${state.round ?? 0}`,
     '',
-    `Smoke ${RESULT[state.smoke] ?? state.smoke} · iOS ${RESULT[p.ios] ?? p.ios} · Android ${RESULT[p.android] ?? p.android} · Web ${RESULT[p.web] ?? p.web}`,
+    `Smoke ${RESULT[state.smoke] ?? state.smoke} · iOS ${RESULT[p.ios] ?? p.ios} · Android ${RESULT[p.android] ?? p.android} · Web ${RESULT[p.web] ?? p.web}` +
+      (state.mockup_check && state.mockup_check !== 'n/a' ? ` · Mockup ${RESULT[state.mockup_check] ?? state.mockup_check}` : ''),
   ]
   const c = state.checkedOn
   if (c?.host) {
@@ -156,6 +157,8 @@ switch (cmd) {
       round: 0,
       smoke: 'pending',
       platforms: { ios: 'pending', android: 'pending', web: 'pending' },
+      // The mockup check (app-check's app.mockup-check): n/a until a mockup is chosen.
+      mockup_check: 'n/a',
       pr: null,
       startedAt: prior?.startedAt ?? now,
       history: [...(prior?.history ?? []), { stage: 'setup', at: now }],

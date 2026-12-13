@@ -1,6 +1,6 @@
 ---
 name: sim-queue
-description: Run the app checks (UI check, iOS and Android) that remote /workflow:autopilot runs left for this machine, one branch at a time, build each review page and report the result on its PR, which wakes the remote run. Pass PR numbers to check only those. Only for repos whose .claude/workflow.md sets sim_queue.enabled.
+description: Run the app checks (UI check, iOS and Android, and the mockup check when the plan has one) that remote /workflow:autopilot runs left for this machine, one branch at a time, build each review page and report the result on its PR, which wakes the remote run. Pass PR numbers to check only those. Only for repos whose .claude/workflow.md sets sim_queue.enabled.
 argument-hint: "[#pr ...]"
 ---
 
@@ -156,7 +156,13 @@ init --title "<PR title>" --issue <N>`, then `<state> set pr '{"number": <n>, "u
    then `<state> set smoke <passed|failed|skipped>`. If it fails, skip the platform checks: the
    result is `failed`, with its output and artifacts folder as the details. Not set or no path
    changed: `<state> set smoke n/a`.
-2. **Platforms:** follow `/workflow:app-check` in caller mode
+2. **Mockup PNGs:** if the state has `mockups.url` and `mockups.chosen`, re-export the chosen
+   option into `<packet>/shots/mockup-<nn>-<slug>.png`, one per frame in `mockups.checklist`, as
+   [`../_shared/mockups.md`](../_shared/mockups.md) section 6 says ("The HTML file is gone":
+   read the page with `read_artifact`, save it as `<packet>/mockups.html`, then the local Chrome
+   command). The remote run's copy stays in its container. Done before the platforms, so the
+   app check finds the PNGs.
+3. **Platforms:** follow `/workflow:app-check` in caller mode
    (`${CLAUDE_SKILL_DIR}/../app-check/SKILL.md`) with `platforms` = this machine's platforms
    (section 1) whose `app_check.<platform>.paths` the branch changes (the rest are `n/a`, with
    the reason: the change, or this machine), `checklist` = the
@@ -168,22 +174,25 @@ init --title "<PR title>" --issue <N>`, then `<state> set pr '{"number": <n>, "u
    `/workflow:autopilot` Phase 4 does: `<state> set checkedOn '{"host": "<host>", "platforms":
    [...], "notHere": [...]}'`, where `notHere` holds the platforms the branch changes but this
    machine doesn't check; list them under "Check these yourself" in step e.
-3. **Mockup:** if the state has `mockups.url` and `mockups.chosen`, re-export the chosen option
-   into `<packet>/shots/mockup-01-<slug>.png` as [`../_shared/mockups.md`](../_shared/mockups.md)
-   section 6 says ("The HTML file is gone": read the page with `read_artifact`, save it as
-   `<packet>/mockups.html`, then the local Chrome command). The remote run's copy stays in its
-   container.
+4. **Mockup check:** app-check's `app.mockup-check` runs inside step 3, on the platforms this
+   machine checked, when the overrides include `mockup_checklist` = `mockups.checklist` from the state and `mockup_page` =
+   `mockups.url` (pass both whenever the state has `mockups.chosen` and `mockups.checklist`;
+   otherwise `<state> set mockup_check n/a`). With `fix: report` it changes nothing. Record the
+   first word of its `mockup_check:` line: `<state> set mockup_check <passed|failed|skipped|n/a>`.
+   A `failed` mockup check makes the PR's result `failed`, like a failed platform.
 
 ### e. Review page
 
 1. Fill in `summary.md`: "Screens touched" with the screenshot tables (a Mockup column first
-   when there is a mockup shot), the UI check and platform lines of "How it was tested",
-   anything you could not check under "Check these yourself", and failures under "Not done or
-   risky". Delete the `## Sim test notes` section. The remote run has no local folder, so "Try
+   when there is a mockup shot) and each screen's mockup check block from
+   `<packet>/shots/mockup-check.md`, the UI check, platform and mockup check lines of "How it
+   was tested", anything you could not check under "Check these yourself", and failures under
+   "Not done or risky". Delete the `## Sim test notes` section. The remote run has no local folder, so "Try
    it yourself" becomes:
    `git fetch origin <branch> && git worktree add <worktree_dir>/<branch with / as -> <branch> && cd <worktree_dir>/<branch with / as -> && <install> && <dev_server>`.
-2. **Passed** (no platform and no UI check `failed`; `n/a` platforms, including the ones this
-   machine doesn't check, don't count against it): `<state> stage ready-for-review`.
+2. **Passed** (no platform, no UI check and no mockup check `failed`; `n/a` platforms,
+   including the ones this machine doesn't check, don't count against it): `<state> stage
+   ready-for-review`.
    **Failed:** `<state> stage fixing` (the remote session fixes it; the page then says so).
 3. Render and publish as `/workflow:autopilot` Phase 5 steps 3-6 do (`<render>`, a private
    Artifact). If the state has a `review.url` from an earlier round, update that page; never
@@ -200,7 +209,7 @@ init --title "<PR title>" --issue <N>`, then `<state> set pr '{"number": <n>, "u
    ```markdown
    **Sim queue: <passed | failed>** (round <round>)
 
-   UI check <result> · iOS <result> · Android <result>
+   UI check <result> · iOS <result> · Android <result> · Mockup check <result>
    Checked on <host>: <platforms><, and "(not checked there: <platforms>)" when notHere isn't empty>
    Review page: <url>
 
@@ -212,10 +221,16 @@ init --title "<PR title>" --issue <N>`, then `<state> set pr '{"number": <n>, "u
    - Log errors: <the error lines, or "none">
    - Screenshot: <shots/<file> on the review page>
 
-   <!-- sim-queue:result {"result": "<passed|failed>", "round": <round>, "smoke": "<r>", "ios": "<r>", "android": "<r>"} -->
+   <A failed mockup check: one block>
+   ### Mockup check: <n> of <m> lines don't match mockup <letter>
+   - <frame>: <checklist line>: <moved: where | missing | extra> on <platform>
+   - Images: <shots/mockup-<nn>-<slug>.png and shots/<platform>-<nn>-<slug>.png on the review page>
+
+   <!-- sim-queue:result {"result": "<passed|failed>", "round": <round>, "smoke": "<r>", "ios": "<r>", "android": "<r>", "mockup": "<r>"} -->
    ```
-   Keep the marker's keys as shown (`smoke` is the UI check); list only configured platforms on
-   the summary line.
+   Keep the marker's keys as shown (`smoke` is the UI check, `mockup` the mockup check); list
+   only configured platforms on the summary line, and leave out the mockup check when it is
+   `n/a`.
 4. **Tell the remote session directly** as well, passed or failed, so it moves on even if its
    PR subscription lapsed. Load `ListAgents` and `SendMessage` with ToolSearch:
    - Find the run's session in `ListAgents` by `cloudSessionName` from the state (append the
