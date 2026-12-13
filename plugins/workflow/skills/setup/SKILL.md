@@ -37,11 +37,21 @@ Then collect, without changing anything:
 - **Worktree files:** gitignored env files in the main checkout (`.env`, `.env.local`), for
   `copy_into_worktree`. List names only; never print their contents.
 - **Issues:** `gh label list --limit 100` for `status:` labels. `issues.enabled` is true when
-  the repo uses GitHub issues.
-- **Old per-repo skills:** existing `.claude/skills/{implement,finish,commit,release,doc-audit,log-meeting}`.
-  Read them for project-specific steps (extra plan sections, release steps such as version
-  bumps, builds or deploy checks, docs to sync, lessons files, meeting folders) so they move
-  into the free-form sections instead of being lost.
+  the repo uses GitHub issues. Priority labels (`priority:high`, `P1`, `urgent` and the like)
+  give `issues.priority_labels`, most urgent first; none found means `[]` (one flat list in
+  `/workflow:gh-issues`). Labels such as `blocked` or `on hold` are candidates for
+  `issues.triage_hide` (ask, don't assume).
+- **Mockups:** leave `mockups.enabled: false` unless an old `discuss` skill or a shared
+  `mockups.md` used them. Either way, look for a theme token file (a `ThemeContext`, a
+  `theme.ts`, a CSS file with color custom properties, a Tailwind config) to suggest for
+  `mockups.tokens`, and whether the app is phone, tablet or desktop for `mockups.frame`.
+- **Old per-repo skills:** existing `.claude/skills/{implement,finish,commit,release,doc-audit,log-meeting,gh-issues,discuss}`
+  and `.claude/skills/_shared/`. Read them for project-specific steps (extra plan sections,
+  release steps such as version bumps, builds or deploy checks, docs to sync, lessons files,
+  meeting folders, labels a triage filter hides, topics a discussion must cover such as
+  database or edge function impact, skills a discussion hands over to, mockup theme files) so
+  they move into settings and the free-form sections (`## Discuss`, `## Mockups`, ...) instead
+  of being lost.
 
 ## 3. Draft
 
@@ -55,6 +65,11 @@ Show the full draft. Then list, in one short block:
 - each value you inferred and where it came from
 - every `TBD` line
 - project-specific steps you carried over from old skills
+
+If the repo uses issues, also ask (AskUserQuestion, one question each, skip what step 2
+already settled): whether to turn on mockups for `/workflow:discuss` (with the token file you
+found), and which extra topics every discussion should cover (offer the ones step 2 found,
+for example database or deploy impact, as a multi-select). Both default to off and empty.
 
 Ask (AskUserQuestion): "Write this to .claude/workflow.md?" with options to write it, or to
 change something first. Loop until approved. Never write without a yes.
