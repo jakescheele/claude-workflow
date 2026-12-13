@@ -45,7 +45,7 @@ description; Phase 1 looks for an existing issue first). With no request, ask wh
 - `Research: <where to look>`: extra places Phase 2 reads (schema types, migrations folders,
   design specs).
 - `Hand over: /<skill>`: an extra skill Phase 4 offers to continue with, besides
-  `/workflow:implement`, with any note on how (for example `Hand over: /autopilot (pass
+  `/workflow:implement`, with any note on how (for example `Hand over: /workflow:autopilot (pass
   --no-approval only when the user asks)`). Offer it only if that skill is installed in this
   session.
 

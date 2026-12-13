@@ -152,7 +152,7 @@ After a merge, clean up without asking: the PR is in `base_branch`, so the workt
 
 ## Approved runs (`--approved`)
 
-A caller such as a repo's own `/autopilot` passes `--approved` when the user already approved this branch in this session (a review page or a summary of the finished work, not just the plan). It stands in for the merge question in `finish.merge` (normal and large) and for the commit message question in `finish.commit`, but only when **all** of these hold:
+A caller such as `/workflow:autopilot` passes `--approved` when the user already approved this branch in this session (a review page or a summary of the finished work, not just the plan). It stands in for the merge question in `finish.merge` (normal and large) and for the commit message question in `finish.commit`, but only when **all** of these hold:
 
 - `finish.sync` merged `origin/<base_branch>` without a conflict, or had nothing to merge;
 - `finish.verify` passed, and `finish.review` found nothing introduced by this branch (no "Ignore and continue" was needed);

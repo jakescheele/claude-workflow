@@ -58,6 +58,37 @@ app_check:
     backend: shared           # shared: read-only, never submit forms | local: owned by the run
     prereqs: []
 
+# Optional unattended runs (/workflow:autopilot): one issue from plan to a reviewed, app-checked branch,
+# merged on your approval, with nobody watching in between. Runs implement, app-check and finish in caller
+# mode. Off while enabled is false. Project notes in "## Autopilot".
+autopilot:
+  enabled: false
+  state_dir: .claude/autopilot  # packet folders: <main checkout>/<state_dir>/<branch with / as ->. Git-ignored.
+                                # Keep the default if a project board reads it. Keep it under .claude/ and add
+                                # "<state_dir>/<worktree name>" to cleanup_paths, so finish removes it after the merge.
+  review_dir: .claude/review    # rendered review page, inside the worktree. Git-ignored.
+  review_label: ""              # eyebrow on the review page; "" = "<repo name> review"
+  ui_check_env: ""              # prefix for ui_check.command in autopilot runs, e.g. E2E_LOCK_TIMEOUT=3600
+  app_check_env: ""             # prefix for each app_check ios/android start, e.g. E2E_LOCK_TIMEOUT=3600 E2E_HOLD_MAX=900
+  never_run: []                 # commands an unattended run never runs, e.g. [supabase db push]
+  forced_stops:                 # with --no-approval, these still wait for your plan approval
+    open_questions: true        # the plan's Open Questions is not "None"
+    decision_record: true       # the plan departs from the issue's decision record
+    conflict_risk: true         # an open PR or another worktree touches the same files
+    plan_sections: []           # plan sections that stop when not "None", e.g. [Database Changes]
+    paths: []                   # the plan changes one of these, e.g. [supabase/functions/]
+
+# Optional queue (/workflow:sim-queue): remote autopilot runs hand their ios/android checks to a local
+# machine through PR labels; the queue checks one branch at a time and reports on the PR. Off while false.
+sim_queue:
+  enabled: false
+  platforms: [ios, android]     # checked in this order; each needs an app_check entry
+  labels: {needed: "sim: needed", testing: "sim: testing", passed: "sim: passed", failed: "sim: failed"}
+  label_colors: {needed: fbca04, testing: 1d76db, passed: 0e8a16, failed: d93f0b}
+  waiting_label: ""             # issue label while a branch waits for the queue (swapped with claim_label); "" = none
+  worktree: sim-queue           # reused worktree, <worktree_dir>/<worktree>
+  lockfile: package-lock.json   # reinstall in that worktree only when this file changed; "" = always
+
 review: code-review           # project agent in .claude/agents to review the diff before commit,
                               # "builtin" for the /code-review skill, or "none"
 review_required_lines: 300    # diffs this large always get a review, even if review is "none"
@@ -126,6 +157,17 @@ reach screens, data queries, known quirks, and checks to run after a stop.
 - Data: docker exec <db_container> psql -U postgres -d postgres -c "select ..." (reset on every run)
 - After stop: the worktree has no .env.development.local; the simulator <udid> is shut down
 
+## Autopilot
+Project notes /workflow:autopilot reads (only when autopilot.enabled is true): where runs should start,
+how many at once, extra lines for the review packet.
+- Start runs in remote sessions by default; local only when the issue needs this machine beyond the app check
+- The e2e runner has 2 lanes: with more local runs than lanes, the extra runs wait
+
+## Sim queue
+Project notes /workflow:sim-queue reads (only when sim_queue.enabled is true): which missing prerequisite
+stops the whole queue.
+- Docker not running or no iOS Simulator: stop the queue. No Android emulator: skip Android only
+
 ## Agents
 Project agents (in .claude/agents) to use while implementing, and when.
 - supabase: any migration, RLS or edge function change
@@ -163,7 +205,7 @@ Research: extra places to read before asking questions.
 Hand over: an extra skill to offer after posting the decision record, besides /workflow:implement.
 - Topic: Database impact: new or changed tables, columns, RLS, RPCs, seed data
 - Research: src/lib/database.types.ts for tables, supabase/migrations/
-- Hand over: /autopilot (pass --no-approval only when the user asks)
+- Hand over: /workflow:autopilot (pass --no-approval only when the user asks)
 
 ## Mockups
 Anything else mockup pages should match (only read when mockups.enabled is true).
