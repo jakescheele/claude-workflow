@@ -115,7 +115,7 @@ The session may run with nobody watching. So:
 
 | File | What |
 | --- | --- |
-| `state.json` | `stage`, `needsYou`, `blockedReason`, `issue`, `title`, `branch`, `worktree`, `sessionId`, `cloudSessionId`, `cloudSessionName`, `autoApprove`, `round`, `smoke`, `platforms.{ios,android,web}`, `pr`, `mockups.{url,chosen,options}`, `review.{url,files,renderedAt}`, `history`, timestamps |
+| `state.json` | `stage`, `needsYou`, `blockedReason`, `issue`, `title`, `branch`, `worktree`, `sessionId`, `cloudSessionId`, `cloudSessionName`, `autoApprove`, `round`, `smoke`, `platforms.{ios,android,web}`, `checkedOn.{host,platforms,notHere}`, `pr`, `mockups.{url,chosen,options}`, `review.{url,files,renderedAt}`, `history`, timestamps |
 | `plan.md` | Copy of the plan, refreshed whenever the plan changes |
 | `summary.md` | The review packet, from [`packet-template.md`](packet-template.md) |
 | `shots/` | Screenshots, `<platform>-<nn>-<slug>.png`, and the chosen mockup as `mockup-<nn>-<slug>.png` |
@@ -258,15 +258,21 @@ In a remote session, follow "Remote sessions" (Phase 4) instead of this section.
 
 `<state> stage sim-testing`. Decide which platforms apply from the branch diff, as
 `/workflow:app-check` `app.decide` does (each `app_check.<platform>.paths` against `git diff
---name-only origin/<base_branch>...HEAD`). Set each platform that doesn't apply, and each one
-the repo doesn't configure, to `n/a` now. No `app_check.platforms` at all: all three are `n/a`;
+--name-only origin/<base_branch>...HEAD`), then keep only the ones this machine checks
+(`app_check.by_host`, with the host found as app-check step 1.3 says). Set each platform that
+doesn't apply, each one this machine doesn't check, and each one the repo doesn't configure, to
+`n/a` now. Record the machine: `<state> set checkedOn '{"host": "<host>", "platforms": [<the
+ones that apply here>], "notHere": [<the ones that apply but this machine doesn't check>]}'`
+(lists of quoted names; `notHere` is `[]` when `by_host` is unset). Each `notHere` platform goes
+under "Check these yourself" as "<Platform>: not checked on <host>; run `/workflow:app-check
+<platform>` on a machine that checks it". No `app_check.platforms` at all: all three are `n/a`;
 say under "Check these yourself" that nobody looked at the app.
 
 For the platforms that apply, follow `/workflow:app-check` in caller mode with:
 
 | Override | Value |
 | --- | --- |
-| `platforms` | the ones that apply, in `app_check.platforms` order |
+| `platforms` | the ones that apply on this machine, in `app_check.platforms` order |
 | `checklist` | the plan's "What to check in the app" |
 | `env.<platform>` | `autopilot.app_check_env` for ios and android |
 | `panel` | `off` (nobody is watching; the checks work headless) |
@@ -285,7 +291,9 @@ top of them:
 - **Mockup shots** (`mockup-*`) are not app screenshots: the per-platform cap and "delete the
   other shots" don't apply to them.
 - Record each platform's result line as is: `<state> set platforms.<platform> <passed|failed|skipped|n/a>`
-  (the first word of the line).
+  (the first word of the line). Keep `n/a` (not meant for this machine or this change) apart
+  from `skipped` (meant to run here, but a prerequisite was missing): only `skipped` means the
+  check is unfinished.
 
 ## Phase 5: Review packet
 
@@ -391,7 +399,8 @@ sessions` section first: they cover the branch, GitHub access (`gh api` REST whe
 session)`): record `smoke` as `pending` when a path in `ui_check.paths` changed and the sim
 queue is on (it runs it), else `skipped`.
 
-**Phase 4.**
+**Phase 4.** `app_check.by_host` doesn't apply here (a remote session has no simulator);
+`/workflow:sim-queue` applies it for the machine it runs on, and records `checkedOn`.
 - **Web:** checked here only when `app_check.remote` is `web` (app-check runs it with
   Playwright); otherwise `skipped (remote session)`.
 - **No ios or android path changed:** set both to `n/a` and go on to Phase 5 here.

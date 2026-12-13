@@ -107,6 +107,11 @@ function stateCommentBody(state, summary) {
     '',
     `Smoke ${RESULT[state.smoke] ?? state.smoke} · iOS ${RESULT[p.ios] ?? p.ios} · Android ${RESULT[p.android] ?? p.android} · Web ${RESULT[p.web] ?? p.web}`,
   ]
+  const c = state.checkedOn
+  if (c?.host) {
+    const list = l => (Array.isArray(l) && l.length ? l.join(', ') : 'none')
+    lines.push('', `Checked on ${c.host}: ${list(c.platforms)}${Array.isArray(c.notHere) && c.notHere.length ? ` (not checked there: ${list(c.notHere)})` : ''}`)
+  }
   if (state.review?.url) lines.push('', `Review page: ${state.review.url}`)
   lines.push('', '_Kept up to date by /workflow:autopilot and /workflow:sim-queue. Do not edit by hand._')
   if (summary) lines.push('', '<details><summary>Review packet</summary>', '', SUM_START, summary.trim(), SUM_END, '', '</details>')

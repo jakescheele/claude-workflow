@@ -58,6 +58,7 @@ Settings (template defaults):
 ```yaml
 app_check:
   platforms: []          # in check order: ios, android, web. [] = off
+  by_host: {}            # platforms each machine checks: {mac: [...], windows: [...], linux: [...]}. {} = all, everywhere
   remote: skip           # remote sessions: skip | web (web only, with Playwright)
   shots: ""              # screenshot folder; "" = <worktree>/.claude/app-check/<run>
   max_shots: 6           # per platform
@@ -92,13 +93,43 @@ base for a relative path) and `<run>` (the time this skill started, `YYYYMMDD-HH
 1. **Remote session** (`CLAUDE_CODE_REMOTE` set, see `_shared/remote-sessions.md`): iOS and
    Android are `skipped (remote session: no simulator)`. Web runs only when `app_check.remote` is
    `web`; otherwise `skipped (remote session)`. If nothing is left, report and stop.
+   `app_check.by_host` doesn't apply in a remote session (it has no simulator either way).
 2. **Changed files:** `git diff --name-only origin/<base_branch>...HEAD`, plus `git diff
    --name-only HEAD` and `git ls-files --others --exclude-standard`.
 3. **Platforms:** the ones named in `$ARGUMENTS`, else every entry of `app_check.platforms` whose
    `paths` match a changed file (same matching as `ui_check.paths`: a trailing `/` is a folder,
    `*` and `**` are globs, `[]` matches anything). The rest are `n/a (<kind of change> only)`.
-   For a bug that shows on one platform only, reproduce it there first, then check the others
-   after the fix.
+   Then keep only the ones this machine checks (see "This machine" below); the ones it drops
+   are `n/a (not checked on <host>)`. Platforms named in `$ARGUMENTS` are kept even when
+   `by_host` leaves them out: the user asked for them. For a bug that shows on one platform
+   only, reproduce it there first, then check the others after the fix.
+
+   **This machine.** Only when `app_check.by_host` is set and not `{}`. Find the host name:
+
+   ```bash
+   case "$(uname -s 2>/dev/null)" in
+     Darwin) HOST=mac ;;
+     Linux) HOST=linux ;;
+     MINGW*|MSYS*|CYGWIN*) HOST=windows ;;
+     *) case "${OS:-}${OSTYPE:-}" in *Windows_NT*|*msys*|*cygwin*|*win32*) HOST=windows ;; *) HOST=unknown ;; esac ;;
+   esac
+   echo "$HOST"
+   ```
+
+   - `by_host.<HOST>` exists: this machine checks only the platforms in that list (a list may
+     be `[]`: nothing is checked here). A name that isn't in `app_check.platforms` is ignored.
+   - `by_host` unset or `{}`, `HOST` is `unknown`, or `by_host` has no key for `HOST`: every
+     platform in `app_check.platforms`, as before `by_host` existed. A platform that can't run
+     here then ends `skipped (<reason>)` at its prerequisites, which is safer than silently
+     calling it `n/a`.
+   - WSL reports `Linux` and gets the `linux` list.
+
+   **`n/a` and `skipped` mean different things.** `n/a (<reason>)` is "not meant to run here":
+   the change doesn't touch the platform, or this machine doesn't check it. `skipped
+   (<reason>)` is "meant to run here, but couldn't": a prerequisite failed, a tool or device is
+   missing, a queue timed out. A caller that gates on the results (for example an automatic
+   merge) treats `skipped` as unfinished and `n/a` as fine, so never use `n/a` for a platform
+   that should have run.
 4. **What to check:** from the request, the issue, the plan's test notes (`.claude/plans/...`),
    or the diff. Write a short checklist: the screens the change touches and, for each, the
    states below (step 4). Keep it; the report follows it.
@@ -249,6 +280,9 @@ One line per platform:
 App check (ios): passed | failed (<what>) | skipped (<reason>) | n/a (<reason>)
 ```
 
+When `by_host` is set, add one line first: `Checked on <host>: <platforms>` (for example
+`Checked on mac: ios, web`).
+
 Show the screenshots, except in caller mode (the caller shows them):
 - Send them with `SendUserFile` (`display: "render"`, `status: "normal"`), all in one call, in
   file-name order, with a one-line caption. Skip this where the tool isn't available.
@@ -263,7 +297,7 @@ run this skill without dialogs, as `_shared/caller-mode.md` describes, by saying
 
 | Override | Effect |
 | --- | --- |
-| `platforms: [ios, android]` | Check only these, in this order |
+| `platforms: [ios, android]` | Check only these, in this order. The caller has already applied `by_host`; don't filter again, but still say which host ran them |
 | `checklist: <text or file>` | What to check, instead of step 1.4 |
 | `env.<platform>: <VAR=value ...>` | Prefix for that platform's `start` (queue and time limits) |
 | `panel: off` | Skip step 3 |
@@ -285,6 +319,7 @@ again and the check continues. Every safety rule above still applies.
 workflow: app-check app.report done
 status: done | blocked
 reason: <one line, when blocked>
+host: mac | windows | linux | unknown | remote
 ios: passed | failed (<what>) | skipped (<reason>) | n/a (<reason>)
 android: passed | failed (<what>) | skipped (<reason>) | n/a (<reason>)
 web: passed | failed (<what>) | skipped (<reason>) | n/a (<reason>)
@@ -295,4 +330,5 @@ cleanup: clean | <what was left>
 ```
 
 Each platform line starts with exactly one of those four words, so a caller can store it as is.
-Leave out platforms the repo doesn't configure.
+Leave out platforms the repo doesn't configure. `host` is the machine name from step 1.3
+(`remote` in a remote session), also when `by_host` is unset.

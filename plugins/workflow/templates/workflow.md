@@ -35,6 +35,13 @@ ui_check:
 # a browser, save screenshots, stop what it started. Off while platforms is []. Notes in "## App check".
 app_check:
   platforms: []               # in check order, any of: ios, android, web. [] = off
+  # Which platforms each machine checks (host from `uname -s`: Darwin = mac, Linux = linux, Git Bash or
+  # MSYS on Windows = windows). A run checks the path-matched platforms in this machine's list; the rest
+  # report "n/a (not checked on <host>)", which never counts as an unfinished check. A machine with no
+  # key here (or {} for the whole map) checks every platform above, as before. Example for an Expo app:
+  #   by_host: {mac: [ios, web], windows: [android, web]}
+  # and for a web-only app: by_host: {mac: [web], windows: [web], linux: [web]}
+  by_host: {}
   remote: skip                # in remote sessions: skip | web (check web only, with Playwright if installed)
   shots: ""                   # screenshot folder, relative to the worktree; <run> = start time. "" = .claude/app-check/<run>
   max_shots: 6                # saved screenshots per platform

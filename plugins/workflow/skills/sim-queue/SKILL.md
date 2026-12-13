@@ -76,11 +76,19 @@ gh pr list --label "<labels.needed>" --state open --json number,title,headRefNam
 Also list PRs labelled `labels.testing`: a queue that was stopped leaves them behind. Take them
 again, after the `needed` ones.
 
-If the queue is empty, say so and stop. Otherwise print it (PR, branch, title) and check the
-prerequisites once: each platform's `app_check.<platform>.prereqs`, plus what `## Sim queue`
-lists. A platform whose prerequisites fail is `skipped` for every PR; when every platform is
-skipped, or `## Sim queue` names the failed prerequisite as blocking, stop the queue and say what
-to fix. Never install anything.
+If the queue is empty, say so and stop. Otherwise print it (PR, branch, title).
+
+**This machine's platforms:** `sim_queue.platforms`, kept to the ones `app_check.by_host`
+lists for this machine (host found as `/workflow:app-check` step 1.3 says; `by_host` unset, or
+no key for this host, keeps them all). The ones it drops are `n/a (not checked on <host>)` for
+every PR, never `skipped`. If none is left, say so ("this machine checks none of
+`sim_queue.platforms`; run the queue on a machine `app_check.by_host` lists them for") and stop
+without claiming any PR.
+
+Then check the prerequisites once: each of this machine's platforms'
+`app_check.<platform>.prereqs`, plus what `## Sim queue` lists. A platform whose prerequisites
+fail is `skipped` for every PR; when every platform is skipped, or `## Sim queue` names the
+failed prerequisite as blocking, stop the queue and say what to fix. Never install anything.
 
 ## 2. For each PR
 
@@ -149,13 +157,17 @@ init --title "<PR title>" --issue <N>`, then `<state> set pr '{"number": <n>, "u
    result is `failed`, with its output and artifacts folder as the details. Not set or no path
    changed: `<state> set smoke n/a`.
 2. **Platforms:** follow `/workflow:app-check` in caller mode
-   (`${CLAUDE_SKILL_DIR}/../app-check/SKILL.md`) with `platforms` = the `sim_queue.platforms`
-   whose `app_check.<platform>.paths` the branch changes (the rest are `n/a`), `checklist` = the
+   (`${CLAUDE_SKILL_DIR}/../app-check/SKILL.md`) with `platforms` = this machine's platforms
+   (section 1) whose `app_check.<platform>.paths` the branch changes (the rest are `n/a`, with
+   the reason: the change, or this machine), `checklist` = the
    sim test notes, `env.<platform>` = `autopilot.app_check_env`, `panel: off`, `shots:
    <packet>/shots`, `per_screen: 2-4`, `max_shots: 6`, and **`fix: report`**: change nothing.
    The result block's `bugs:` line has what failed, the steps from the start screen, expected
    and seen, the log errors and the screenshot of the failure. Record each platform with
-   `<state> set platforms.<platform> <first word of its line>`.
+   `<state> set platforms.<platform> <first word of its line>`. Record the machine as
+   `/workflow:autopilot` Phase 4 does: `<state> set checkedOn '{"host": "<host>", "platforms":
+   [...], "notHere": [...]}'`, where `notHere` holds the platforms the branch changes but this
+   machine doesn't check; list them under "Check these yourself" in step e.
 3. **Mockup:** if the state has `mockups.url` and `mockups.chosen`, re-export the chosen option
    into `<packet>/shots/mockup-01-<slug>.png` as [`../_shared/mockups.md`](../_shared/mockups.md)
    section 6 says ("The HTML file is gone": read the page with `read_artifact`, save it as
@@ -170,7 +182,8 @@ init --title "<PR title>" --issue <N>`, then `<state> set pr '{"number": <n>, "u
    risky". Delete the `## Sim test notes` section. The remote run has no local folder, so "Try
    it yourself" becomes:
    `git fetch origin <branch> && git worktree add <worktree_dir>/<branch with / as -> <branch> && cd <worktree_dir>/<branch with / as -> && <install> && <dev_server>`.
-2. **Passed** (no platform and no UI check `failed`): `<state> stage ready-for-review`.
+2. **Passed** (no platform and no UI check `failed`; `n/a` platforms, including the ones this
+   machine doesn't check, don't count against it): `<state> stage ready-for-review`.
    **Failed:** `<state> stage fixing` (the remote session fixes it; the page then says so).
 3. Render and publish as `/workflow:autopilot` Phase 5 steps 3-6 do (`<render>`, a private
    Artifact). If the state has a `review.url` from an earlier round, update that page; never
@@ -188,6 +201,7 @@ init --title "<PR title>" --issue <N>`, then `<state> set pr '{"number": <n>, "u
    **Sim queue: <passed | failed>** (round <round>)
 
    UI check <result> · iOS <result> · Android <result>
+   Checked on <host>: <platforms><, and "(not checked there: <platforms>)" when notHere isn't empty>
    Review page: <url>
 
    <Failed only: one block per problem>

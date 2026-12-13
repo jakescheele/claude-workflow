@@ -57,7 +57,8 @@ Then collect, without changing anything:
   messages that mean failed versus skipped (missing tool, no free slot, timed out), how to stop
   it, and which paths are app code versus web code. That gives `app_check.platforms` and each
   platform's keys. Sign-in users, deep links, data queries, quirks and cleanup checks from the
-  old skill go into `## App check`. Leave `platforms: []` when nothing like it exists.
+  old skill go into `## App check`. Leave `platforms: []` when nothing like it exists. An old
+  skill that checked iOS only on a Mac, or Android only on Windows, gives `app_check.by_host`.
 - **Autopilot and sim queue:** an old `autopilot` (or similar) skill that runs implement and
   finish unattended, and an old `sim-queue` (or similar) that checks remote branches locally.
   They map to `/workflow:autopilot` and `/workflow:sim-queue`. Read them (and any state script
@@ -110,7 +111,11 @@ should cover (offer the ones step 2 found, for example database or deploy impact
 multi-select). Both default to off and empty. If step 2 found a UI check script, ask whether to
 set `ui_check` (show the command and paths); it defaults to off. If it found a hold script or a
 web dev server, ask whether to fill in `app_check` and `## App check` (show the platforms and
-each start, ready, info and stop value); it defaults to off. Never put the user's dev port
+each start, ready, info and stop value); it defaults to off. With two or more platforms, also
+ask which machine checks which (`app_check.by_host`). Offer, as the first option, iOS on a Mac
+and Android on Windows, each plus web when web is a platform (`{mac: [ios, web], windows:
+[android, web]}`); then "every platform on every machine" (`{}`, the default); then Other. A
+web-only repo needs no question: leave `{}`. Never put the user's dev port
 (8081, 3000, or a `dev_server` port) in it. If it found an autopilot or sim queue skill, ask
 whether to turn on `autopilot` (and `sim_queue`), showing the `never_run` list, the forced
 stops, the env prefixes and the labels you carried over; both default to off. Autopilot needs
