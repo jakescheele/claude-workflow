@@ -84,6 +84,13 @@ autopilot:
     conflict_risk: true         # an open PR or another worktree touches the same files
     plan_sections: []           # plan sections that stop when not "None", e.g. [Database Changes]
     paths: []                   # the plan changes one of these, e.g. [supabase/functions/]
+  auto_merge:                   # merge into base_branch on its own (never release_branch) when every gate passes:
+                                # your plan approval said so, verify, UI check, app check, mockup check, review,
+                                # clean base merge, CI green, nothing left for you (never_run, forced_stops
+                                # plan_sections and paths), size, unchanged. Any failure waits for your review.
+    enabled: false
+    allow_skipped_platforms: false  # true: a platform meant to run that couldn't (skipped) doesn't block
+    max_lines: 300              # the diff must be under this; default: review_required_lines
 
 # Optional queue (/workflow:sim-queue): remote autopilot runs hand their ios/android checks to a local
 # machine through PR labels; the queue checks one branch at a time and reports on the PR. Off while false.

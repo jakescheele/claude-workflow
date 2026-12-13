@@ -19,6 +19,12 @@ project-specific lines (for example the deploy steps a merge needs).
 
 ---
 
+With `autopilot.auto_merge` on, `<state> gates --write` puts a block right under the `#`
+title: a `##` header (`Auto-merged`, `Waiting for your review: <failed gates>`, `Auto-merge:
+every gate passed`, `Auto-merge: checks still running` or `Merged on your approval`), one
+sentence, and a gates table (Gate, Result, Why). Leave it to the script: it replaces the block
+each time it runs. Don't write one by hand.
+
 ```markdown
 # <Issue title, or the plan's one-line summary>
 
@@ -55,6 +61,7 @@ project-specific lines (for example the deploy steps a merge needs).
 - iOS: <passed | failed | skipped (reason)>. <What was checked, in one line.>
 - Android: <same>
 - Web: <same, or "not applicable">
+- Auto-merge: <off | on, see the gates at the top | off for this run: started with --no-approval>   (only when autopilot.auto_merge is set)
 - Checked on: <host> (<platforms>). <Only when some platform applies but this machine doesn't check it: "Android not checked on mac.">
 
 ## Check these yourself

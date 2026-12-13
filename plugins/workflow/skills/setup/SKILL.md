@@ -121,7 +121,16 @@ web-only repo needs no question: leave `{}`. Never put the user's dev port
 whether to turn on `autopilot` (and `sim_queue`), showing the `never_run` list, the forced
 stops, the env prefixes and the labels you carried over; both default to off. Autopilot needs
 `app_check` for its app checks (without it, the review says nobody looked at the app), and the
-sim queue needs `app_check` entries for its platforms.
+sim queue needs `app_check` entries for its platforms. When autopilot is on, also ask whether to
+turn on `autopilot.auto_merge` (default off; recommend off for a repo's first autopilot runs).
+Explain it in a few lines: a run whose plan the user approved with auto-merge on merges into
+`base_branch` (never `release_branch`, and never at all when `base_branch` is the default branch)
+only when every gate passes (verify, UI check, app check, mockup check, review, a clean base
+merge, CI green, nothing left for the user, size under `max_lines`, the checked commit unchanged);
+any failure stops for the user's review as before. Database and function changes never
+auto-merge, so check that `forced_stops.plan_sections` and `forced_stops.paths` name them (for
+example `[Database Changes]` and `[supabase/functions/]`). Also ask `allow_skipped_platforms`
+(default false) and `max_lines` (default `review_required_lines`).
 
 Ask (AskUserQuestion): "Write this to .claude/workflow.md?" with options to write it, or to
 change something first. Loop until approved. Never write without a yes.

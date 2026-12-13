@@ -1,16 +1,16 @@
 ---
 name: finish
 description: Finish a feature branch from its worktree. Syncs with base_branch, runs every verify command and the configured review, updates docs and records lessons, commits, pushes, opens a PR into base_branch, merges only after you confirm, updates issue labels, then cleans up the worktree and branches on its own once the PR is merged (it asks only while the PR is still open). Settings come from .claude/workflow.md.
-argument-hint: "[--approved[=<sha>]]"
+argument-hint: "[--approved[=<sha>] | --auto-merge=<sha>]"
 ---
 
 # /workflow:finish
 
 Takes the current feature branch from "work done" to "merged into `base_branch`". Phases: setup, sync and verify, commit, push and PR, merge, cleanup. Stop and report on any failure; never guess past an error.
 
-Arguments: `$ARGUMENTS`. `--approved` (optionally `--approved=<sha>`) lets an approval the user already gave stand in for the merge confirmation; see "Approved runs". Steps carry stable names in backticks (`finish.sync`, `finish.merge`, ...) for callers; see "Caller mode".
+Arguments: `$ARGUMENTS`. `--approved` (optionally `--approved=<sha>`) lets an approval the user already gave stand in for the merge confirmation; see "Approved runs". `--auto-merge=<sha>` is for a caller whose auto-merge gates all passed on `<sha>`; see "Auto-merge runs". Steps carry stable names in backticks (`finish.sync`, `finish.merge`, ...) for callers; see "Caller mode".
 
-**Hard rules (every phase):** never commit to a branch in `protected_branches` or to `base_branch`; never use `--no-verify`, `--force`, `--force-with-lease`, rebase, or `gh pr merge --admin`/`--auto`; never merge without an explicit yes (an `--approved` run that meets every condition under "Approved runs" counts as one); never switch the main checkout to a feature branch; never delete anything without asking first, except the post-merge cleanup in Phase 5, which runs without asking and skips anything that could lose work.
+**Hard rules (every phase):** never commit to a branch in `protected_branches` or to `base_branch`; never use `--no-verify`, `--force`, `--force-with-lease`, rebase, or `gh pr merge --admin`/`--auto`; never merge without an explicit yes (an `--approved` run that meets every condition under "Approved runs" counts as one, and so does an `--auto-merge` run that meets every condition under "Auto-merge runs"; neither is `gh pr merge --auto`); never switch the main checkout to a feature branch; never delete anything without asking first, except the post-merge cleanup in Phase 5, which runs without asking and skips anything that could lose work.
 
 ## Phase 0: Setup and guards (`finish.setup`)
 
@@ -105,13 +105,14 @@ Arguments: `$ARGUMENTS`. `--approved` (optionally `--approved=<sha>`) lets an ap
 ## Phase 4: Merge (only after confirmation) (`finish.merge`)
 
 1. **Size.** `gh pr view <n> --repo "$REPO" --json additions,deletions`. Large means `additions + deletions >= review_required_lines`.
-2. **Ask** with AskUserQuestion, unless this is an approved run that meets every condition under "Approved runs" (then say in one line that the earlier approval stands in, with the line count when the PR is large, and go to step 3). In caller mode without `--approved`, return `needs-approval` here instead of asking.
+2. **Ask** with AskUserQuestion, unless this is an approved run that meets every condition under "Approved runs" (then say in one line that the earlier approval stands in, with the line count when the PR is large, and go to step 3), or an auto-merge run that meets every condition under "Auto-merge runs" (say in one line that the caller's gates all passed on `<sha>`, and go to step 3). In caller mode without either, return `needs-approval` here instead of asking.
    - Normal: "Merge PR #<n> into <base_branch> with <merge_method>?" Options: "Yes, merge it" / "No, I'll handle it manually".
    - Large: state the count plainly ("This PR changes 2,885 lines"), put `git diff --stat origin/<base_branch>...HEAD` in the option preview, and offer "Review it first (Recommended)" / "Merge anyway". "Review it first" means do not merge.
 3. **Merge** on a yes:
    ```bash
    gh pr merge <n> --repo "$REPO" --<merge_method>     # no --delete-branch; Phase 5 checks the branch SHAs before deleting
                                                        # gh-rest: gh api -X PUT $R/pulls/<n>/merge -f merge_method=<merge_method>
+                                                       # --auto-merge=<sha>: add --match-head-commit <sha> (gh-rest: -f sha=<sha>)
    gh pr view <n> --repo "$REPO" --json state,mergeCommit,headRefOid
    ```
    `gh pr merge` can print `fatal: '<base_branch>' is already used by worktree ...` after the remote merge already succeeded. Whatever the exit code, trust `state`: `MERGED` means continue; anything else means show the error and ask. If it failed on required checks or reviews, report that and stop; never use `--admin`.
@@ -161,6 +162,17 @@ A caller such as `/workflow:autopilot` passes `--approved` when the user already
 
 If any condition fails, ask as usual (in caller mode: return `needs-approval` with the failed condition as the reason). `--approved` covers only those two questions: every other STOP and question in this skill still stops, including conflicts, failing verify, review findings, doc conflicts, after-merge steps that deploy or migrate, and the cleanup question for an unmerged PR. It never enables `--admin`, `--auto` or any bypass of required checks.
 
+## Auto-merge runs (`--auto-merge=<sha>`)
+
+A caller such as `/workflow:autopilot` with `autopilot.auto_merge` on passes `--auto-merge=<sha>` to `finish.merge` when the user consented to auto-merge at the plan approval in this session and every one of the caller's gates passed on `<sha>` (its "Auto-merge" section: approval, verify, UI check, app check, mockup check, review, base branch, CI, nothing left for the user, size, unchanged). The caller runs `finish.setup` through `finish.pr` first, without `--approved`, and checks its gates between `finish.pr` and `finish.merge`. The flag stands in for the merge question in `finish.merge` (normal and large) only when **all** of these hold:
+
+- the run is in caller mode (a person typing `/workflow:finish` is asked as usual);
+- `finish.sync` merged without a conflict or had nothing to merge, `finish.verify` passed, `finish.review` found nothing introduced by this branch, and `finish.docs` found no conflict (as for `--approved`);
+- `HEAD` is `<sha>`, and the PR's `headRefOid` is `<sha>`: nothing changed after the gates were checked;
+- the PR targets `base_branch`, and `base_branch` is neither `release_branch` nor `DEFAULT_BRANCH` (a merge into the default branch is a release, which stays manual).
+
+Then merge with `--match-head-commit <sha>` (REST: `-f sha=<sha>`), so GitHub refuses the merge if the head moved. If a condition fails, return `needs-approval` with the failed condition as the reason; a merge GitHub refuses (required reviews or checks, a moved head) is reported as a failure, never retried with `--admin`. Like `--approved`, it covers only the merge question: every other STOP and question still stops (in caller mode, `blocked`), including after-merge steps that deploy or migrate and the cleanup question for an unmerged PR. It never enables `--admin`, `gh pr merge --auto` or any bypass of required checks.
+
 ## Caller mode
 
-A caller can run this skill without dialogs. The full contract is in [`../_shared/caller-mode.md`](../_shared/caller-mode.md): every STOP and `AskUserQuestion` returns `status: blocked` with the reason and options, the commit message question uses the draft, the merge question returns `needs-approval` unless the run is approved (above), and the run ends with a result block (PR, merged, issues, what was removed). A caller can add its own work between named steps, for example after `finish.merge` and before `finish.cleanup` removes the worktree. Its section 2 lists every step name in this file.
+A caller can run this skill without dialogs. The full contract is in [`../_shared/caller-mode.md`](../_shared/caller-mode.md): every STOP and `AskUserQuestion` returns `status: blocked` with the reason and options, the commit message question uses the draft, the merge question returns `needs-approval` unless the run is approved or auto-merged (above), and the run ends with a result block (PR, merged, issues, what was removed). A caller can add its own work between named steps, for example after `finish.merge` and before `finish.cleanup` removes the worktree. Its section 2 lists every step name in this file.

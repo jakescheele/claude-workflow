@@ -36,8 +36,10 @@ used in the result lines below.
    - `build.checkpoint` with `checkpoint_commits: ask`: commit and push without asking (as
      `auto`). `never` still means never. The caller may pass `checkpoint: never` to override.
    - `/workflow:finish` approval of the commit message and PR title: use the drafted message.
-   - `/workflow:finish` merge confirmation: only `--approved` stands in for it (see that
-     skill's "Approved runs"). Without the flag, `finish.merge` returns `needs-approval`.
+   - `/workflow:finish` merge confirmation: only `--approved` (the user approved the finished
+     work, see that skill's "Approved runs") or `--auto-merge=<sha>` (the user consented to
+     auto-merge at the plan approval and the caller's gates all passed on `<sha>`, see "Auto-merge
+     runs") stands in for it. Without either, `finish.merge` returns `needs-approval`.
 3. **No dev-server message and no `cd` blocks.** Skip `setup.dev-server` and the reprint in
    `build.report`. Put the dev server command(s) in the result instead (`dev_server:` line);
    the caller shows them wherever it likes.
